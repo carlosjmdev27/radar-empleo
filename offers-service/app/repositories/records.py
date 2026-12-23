@@ -2,9 +2,39 @@
 
 from dataclasses import dataclass
 
+from app.core.applications import Status
+
 
 @dataclass(frozen=True)
 class SkillRecord:
     id: str
     name: str
     level: int
+
+
+@dataclass(frozen=True)
+class OfferRecord:
+    id: str
+    title: str
+    company: str
+    url: str | None
+    description: str
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class ApplicationRecord:
+    id: str
+    offer_id: str
+    status: Status
+    interview_at: str | None
+    reminder_sync: str
+
+
+@dataclass(frozen=True)
+class HistoryRecord:
+    id: str
+    application_id: str
+    status: Status
+    changed_at: str
