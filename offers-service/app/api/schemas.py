@@ -2,10 +2,20 @@
 
 from typing import Annotated, ClassVar, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    UrlConstraints,
+    model_validator,
+)
 
+from app.core.applications import Status
 from app.core.normalize import normalize_skill
-from app.limits import SKILL_NAME_MAX
+from app.limits import COMPANY_MAX, DESCRIPTION_MAX, SKILL_NAME_MAX, TITLE_MAX, URL_MAX
 
 
 def _valid_once_normalized(name: str) -> str:
@@ -68,3 +78,58 @@ class SkillOut(BaseModel):
     id: str
     name: str
     level: int
+
+
+Title = Annotated[str, Field(min_length=1, max_length=TITLE_MAX)]
+Company = Annotated[str, Field(max_length=COMPANY_MAX)]
+Description = Annotated[str, Field(max_length=DESCRIPTION_MAX)]
+Url = Annotated[HttpUrl, UrlConstraints(max_length=URL_MAX, allowed_schemes=["http", "https"])]
+
+
+class OfferCreate(StrictModel):
+    title: Title
+    company: Company = ""
+    url: Url | None = None
+    description: Description = ""
+
+
+class OfferUpdate(AtLeastOneField):
+    NULLABLE: ClassVar[frozenset[str]] = frozenset({"url"})
+
+    title: Title | None = None
+    company: Company | None = None
+    url: Url | None = None
+    description: Description | None = None
+
+
+class OfferOut(BaseModel):
+    id: str
+    title: str
+    company: str
+    url: str | None
+    description: str
+    created_at: str
+    updated_at: str
+
+
+class HistoryOut(BaseModel):
+    status: Status
+    changed_at: str
+
+
+class ApplicationOut(BaseModel):
+    status: Status
+    interview_at: str | None
+    history: list[HistoryOut]
+
+
+class OfferDetailOut(OfferOut):
+    application: ApplicationOut
+
+
+class OfferSummaryOut(BaseModel):
+    id: str
+    title: str
+    company: str
+    status: Status
+    created_at: str

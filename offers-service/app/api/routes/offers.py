@@ -1,0 +1,88 @@
+import sqlite3
+from dataclasses import asdict
+from datetime import UTC, datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Response
+
+from app.api.deps import get_conn
+from app.api.errors import ok
+from app.api.schemas import (
+    ApplicationOut,
+    HistoryOut,
+    OfferCreate,
+    OfferDetailOut,
+    OfferOut,
+    OfferSummaryOut,
+    OfferUpdate,
+)
+from app.repositories.applications import SqliteApplicationRepository
+from app.repositories.offers import SqliteOfferRepository
+from app.services.offers import OfferDetail, OfferService
+
+router = APIRouter(prefix="/api/offers", tags=["offers"])
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def get_service(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> OfferService:
+    return OfferService(
+        conn, SqliteOfferRepository(conn), SqliteApplicationRepository(conn), utc_now
+    )
+
+
+Service = Annotated[OfferService, Depends(get_service)]
+
+
+def detail_out(detail: OfferDetail) -> OfferDetailOut:
+    application = ApplicationOut(
+        status=detail.application.status,
+        interview_at=detail.application.interview_at,
+        history=[HistoryOut(status=h.status, changed_at=h.changed_at) for h in detail.history],
+    )
+    return OfferDetailOut(**asdict(detail.offer), application=application)
+
+
+@router.get("")
+def list_offers(service: Service) -> dict[str, object]:
+    return ok(
+        [
+            OfferSummaryOut(
+                id=s.offer.id,
+                title=s.offer.title,
+                company=s.offer.company,
+                status=s.status,
+                created_at=s.offer.created_at,
+            )
+            for s in service.list()
+        ]
+    )
+
+
+@router.post("", status_code=201)
+def create_offer(body: OfferCreate, service: Service) -> dict[str, object]:
+    url = str(body.url) if body.url else None
+    offer = service.create(body.title, body.company, url, body.description)
+    return ok(OfferOut(**asdict(offer)))
+
+
+@router.get("/{offer_id}")
+def get_offer(offer_id: UUID, service: Service) -> dict[str, object]:
+    return ok(detail_out(service.get(str(offer_id))))
+
+
+@router.patch("/{offer_id}")
+def update_offer(offer_id: UUID, body: OfferUpdate, service: Service) -> dict[str, object]:
+    changes = body.model_dump(exclude_unset=True)
+    if changes.get("url") is not None:
+        changes["url"] = str(body.url)
+    return ok(OfferOut(**asdict(service.update(str(offer_id), changes))))
+
+
+@router.delete("/{offer_id}", status_code=204)
+def delete_offer(offer_id: UUID, service: Service) -> Response:
+    service.delete(str(offer_id))
+    return Response(status_code=204)
