@@ -3,13 +3,14 @@
 import sqlite3
 from typing import Protocol
 
+from app.core.applications import Status
 from app.repositories.records import OfferRecord
 
 _COLUMNS = "id, title, company, url, description, created_at, updated_at"
 
 
 class OfferRepository(Protocol):
-    def list(self) -> list[OfferRecord]: ...
+    def list_with_status(self) -> list[tuple[OfferRecord, Status]]: ...
     def get(self, offer_id: str) -> OfferRecord | None: ...
     def insert(self, record: OfferRecord) -> None: ...
     def update(self, record: OfferRecord) -> None: ...
@@ -24,11 +25,14 @@ class SqliteOfferRepository:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
 
-    def list(self) -> list[OfferRecord]:
+    def list_with_status(self) -> list[tuple[OfferRecord, Status]]:
+        # Una sola consulta: oferta y estado salen de la misma lectura, sin huecos entre ambas.
         rows = self.conn.execute(
-            f"SELECT {_COLUMNS} FROM offers ORDER BY created_at DESC, rowid DESC"  # noqa: S608
+            "SELECT o.id, o.title, o.company, o.url, o.description, o.created_at, o.updated_at,"
+            " a.status FROM offers o JOIN applications a ON a.offer_id = o.id"
+            " ORDER BY o.created_at DESC, o.rowid DESC"
         ).fetchall()
-        return [_to_record(row) for row in rows]
+        return [(OfferRecord(*(row[i] for i in range(7))), row["status"]) for row in rows]
 
     def get(self, offer_id: str) -> OfferRecord | None:
         row = self.conn.execute(
