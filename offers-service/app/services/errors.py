@@ -17,3 +17,7 @@ class NotFoundError(AppError):
 
 class BusinessRuleError(AppError):
     status = 422
+
+
+class ServiceUnavailableError(AppError):
+    status = 503

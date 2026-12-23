@@ -3,7 +3,7 @@
 import sqlite3
 from typing import Protocol
 
-from app.repositories.records import ApplicationRecord, HistoryRecord
+from app.repositories.records import ApplicationRecord, HistoryRecord, ReminderSync
 
 
 class ApplicationRepository(Protocol):
@@ -12,6 +12,10 @@ class ApplicationRepository(Protocol):
     def update(self, record: ApplicationRecord) -> None: ...
     def add_history(self, record: HistoryRecord) -> None: ...
     def history(self, application_id: str) -> list[HistoryRecord]: ...
+    def get(self, application_id: str) -> ApplicationRecord | None: ...
+    def list_pending_sync(self) -> list[str]: ...
+    def last_change(self, application_id: str) -> str | None: ...
+    def set_sync(self, application_id: str, value: ReminderSync) -> None: ...
 
 
 def _to_application(row: sqlite3.Row) -> ApplicationRecord:
@@ -35,6 +39,34 @@ class SqliteApplicationRepository:
             (offer_id,),
         ).fetchone()
         return _to_application(row) if row else None
+
+    def get(self, application_id: str) -> ApplicationRecord | None:
+        row = self.conn.execute(
+            "SELECT id, offer_id, status, interview_at, reminder_sync"
+            " FROM applications WHERE id = ?",
+            (application_id,),
+        ).fetchone()
+        return _to_application(row) if row else None
+
+    def list_pending_sync(self) -> list[str]:
+        rows = self.conn.execute(
+            "SELECT id FROM applications WHERE reminder_sync = 'pending' ORDER BY rowid"
+        ).fetchall()
+        return [row["id"] for row in rows]
+
+    def last_change(self, application_id: str) -> str | None:
+        """Momento del último cambio de estado (el del historial), en ISO 8601."""
+        row = self.conn.execute(
+            "SELECT changed_at FROM status_history WHERE application_id = ?"
+            " ORDER BY changed_at DESC, rowid DESC LIMIT 1",
+            (application_id,),
+        ).fetchone()
+        return row["changed_at"] if row else None
+
+    def set_sync(self, application_id: str, value: ReminderSync) -> None:
+        self.conn.execute(
+            "UPDATE applications SET reminder_sync = ? WHERE id = ?", (value, application_id)
+        )
 
     def insert(self, record: ApplicationRecord) -> None:
         self.conn.execute(

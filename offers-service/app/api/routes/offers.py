@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated
@@ -6,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 
-from app.api.deps import get_conn
+from app.api.deps import get_conn, get_reminders, get_sync_lock
 from app.api.errors import ok
 from app.api.schemas import (
     ApplicationOut,
@@ -19,6 +20,7 @@ from app.api.schemas import (
     OfferUpdate,
     RequirementOut,
 )
+from app.clients.reminders import RemindersClient
 from app.repositories.applications import SqliteApplicationRepository
 from app.repositories.offers import SqliteOfferRepository
 from app.repositories.requirements import SqliteRequirementRepository
@@ -32,7 +34,11 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def get_service(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> OfferService:
+def get_service(
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+    reminders: Annotated[RemindersClient, Depends(get_reminders)],
+    sync_lock: Annotated[threading.RLock, Depends(get_sync_lock)],
+) -> OfferService:
     return OfferService(
         conn,
         SqliteOfferRepository(conn),
@@ -40,6 +46,8 @@ def get_service(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> Offer
         SqliteRequirementRepository(conn),
         SqliteSkillRepository(conn),
         utc_now,
+        reminders,
+        sync_lock,
     )
 
 
@@ -50,6 +58,7 @@ def detail_out(detail: OfferDetail) -> OfferDetailOut:
     application = ApplicationOut(
         status=detail.application.status,
         interview_at=detail.application.interview_at,
+        reminder_sync=detail.application.reminder_sync,
         history=[HistoryOut(status=h.status, changed_at=h.changed_at) for h in detail.history],
     )
     requirements = [RequirementOut.from_record(r) for r in detail.requirements]

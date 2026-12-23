@@ -1,10 +1,12 @@
 """Dependencias de FastAPI compartidas por las rutas."""
 
 import sqlite3
+import threading
 from collections.abc import Iterator
 
 from fastapi import Request
 
+from app.clients.reminders import RemindersClient
 from app.db.connection import connect
 
 
@@ -15,3 +17,13 @@ def get_conn(request: Request) -> Iterator[sqlite3.Connection]:
         yield conn
     finally:
         conn.close()
+
+
+def get_reminders(request: Request) -> RemindersClient:
+    client: RemindersClient = request.app.state.reminders
+    return client
+
+
+def get_sync_lock(request: Request) -> threading.RLock:
+    lock: threading.RLock = request.app.state.sync_lock
+    return lock

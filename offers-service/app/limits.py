@@ -13,6 +13,8 @@ STATS_TOP = 10
 
 REMINDERS_TIMEOUT_SECONDS = 3
 FOLLOW_UP_DAYS = 7
+# Lo que acepta reminders-service (TITLE_MAX en src/limits.ts), contado en unidades UTF-16.
+REMINDER_TITLE_MAX = 200
 
 AI_TIMEOUT_SECONDS = 60
 AI_MAX_REQUIREMENTS = 30

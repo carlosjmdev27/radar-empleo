@@ -12,6 +12,7 @@ from app.repositories.offers import OfferRepository
 from app.repositories.records import ApplicationRecord, HistoryRecord
 from app.services.errors import BusinessRuleError
 from app.services.offers import Clock, offer_not_found
+from app.services.reminder_sync import ReminderSyncService
 
 
 @dataclass(frozen=True)
@@ -26,11 +27,13 @@ class ApplicationService:
         conn: sqlite3.Connection,
         offers: OfferRepository,
         applications: ApplicationRepository,
+        sync: ReminderSyncService,
         now: Clock,
     ) -> None:
         self.conn = conn
         self.offers = offers
         self.applications = applications
+        self.sync = sync
         self.now = now
 
     def change(
@@ -48,13 +51,20 @@ class ApplicationService:
                 current,
                 status=status,
                 interview_at=_to_utc(interview_at) if interview_at else current.interview_at,
+                # Se marca pendiente en la misma transacción: si el proceso muere antes de
+                # sincronizar, el reintento la encontrará.
+                reminder_sync="pending",
             )
             self.applications.update(updated)
             self.applications.add_history(
                 HistoryRecord(str(uuid.uuid4()), current.id, status, now.isoformat())
             )
             history = self.applications.history(current.id)
-        return ApplicationView(updated, history)
+        # Después del COMMIT: el estado ya está guardado aunque reminders-service esté caído.
+        synced = self.sync.sync(updated.id)
+        return ApplicationView(
+            replace(updated, reminder_sync="synced" if synced else "pending"), history
+        )
 
 
 def _check_change(
