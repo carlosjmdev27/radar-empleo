@@ -169,9 +169,21 @@ class AnalysisOut(BaseModel):
     requirements: list[RequirementOut]
 
 
+class FitItemOut(BaseModel):
+    name: str
+    kind: RequirementKind
+    status: Literal["met", "partial", "missing"]
+
+
+class FitOut(BaseModel):
+    score: int | None
+    items: list[FitItemOut]
+
+
 class OfferDetailOut(OfferOut):
     application: ApplicationOut
     requirements: list[RequirementOut]
+    fit: FitOut
 
 
 class OfferSummaryOut(BaseModel):
@@ -180,3 +192,4 @@ class OfferSummaryOut(BaseModel):
     company: str
     status: Status
     created_at: str
+    fit_score: int | None
