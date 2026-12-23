@@ -133,6 +133,7 @@ def test_delete_offer_with_reminders_down_is_503_and_keeps_offer(
     client: TestClient, fake_reminders: FakeRemindersClient
 ) -> None:
     offer_id = _offer(client)
+    _change(client, offer_id, "sent")  # ya tiene recordatorios
     fake_reminders.fail = True
     r = client.delete(f"/api/offers/{offer_id}")
     assert r.status_code == 503
@@ -294,3 +295,68 @@ def test_sync_and_offer_delete_hold_the_sync_lock(settings: Settings) -> None:
         client.post("/api/reminder-sync")
         assert client.delete(f"/api/offers/{offer_id}").status_code == 204
     assert probe.held == [True, True, True]
+
+
+def test_rescheduled_interview_moves_its_reminder(
+    client: TestClient, fake_reminders: FakeRemindersClient
+) -> None:
+    offer_id = _offer(client)
+    _change(client, offer_id, "sent")
+    first = datetime.now(UTC) + timedelta(days=3)
+    _change(client, offer_id, "interview", interview_at=first.isoformat())
+    later = datetime.now(UTC) + timedelta(days=6)
+    _change(client, offer_id, "interview", interview_at=later.isoformat())
+    assert fake_reminders.calls[-2][0] == "delete"
+    assert fake_reminders.calls[-1][2] == "interview"
+    assert fake_reminders.calls[-1][4] == (later - timedelta(days=1)).isoformat()
+
+
+def test_abandoned_interview_only_deletes(
+    client: TestClient, fake_reminders: FakeRemindersClient
+) -> None:
+    offer_id = _offer(client)
+    _change(client, offer_id, "sent")
+    when = datetime.now(UTC) + timedelta(days=3)
+    _change(client, offer_id, "interview", interview_at=when.isoformat())
+    fake_reminders.calls.clear()
+    _change(client, offer_id, "rejected")
+    assert [c[0] for c in fake_reminders.calls] == ["delete"]
+
+
+def test_interview_in_two_hours_is_due_now_and_does_not_say_tomorrow(
+    client: TestClient, fake_reminders: FakeRemindersClient
+) -> None:
+    offer_id = _offer(client)
+    _change(client, offer_id, "sent")
+    before = datetime.now(UTC)
+    _change(client, offer_id, "interview", interview_at=(before + timedelta(hours=2)).isoformat())
+    _, _, kind, title, due_at = fake_reminders.calls[-1]
+    assert kind == "interview"
+    assert before <= datetime.fromisoformat(due_at) <= datetime.now(UTC)
+    assert "mañana" not in title
+    assert title == "Entrevista en menos de 24 h: Backend · Acme"
+
+
+def test_deleting_a_never_sent_offer_works_with_reminders_down(
+    client: TestClient, fake_reminders: FakeRemindersClient
+) -> None:
+    offer_id = _offer(client)
+    fake_reminders.fail = True
+    assert client.delete(f"/api/offers/{offer_id}").status_code == 204
+    assert fake_reminders.attempts == 0
+
+
+class ExplodingReminders(FakeRemindersClient):
+    def put_reminder(self, application_id: str, *args: Any) -> None:
+        raise RuntimeError("fallo inesperado")
+
+
+def test_unexpected_sync_error_keeps_the_change_and_answers_pending(settings: Settings) -> None:
+    with TestClient(
+        create_app(settings, reminders=ExplodingReminders()), raise_server_exceptions=False
+    ) as client:
+        offer_id = _offer(client)
+        r = client.put(f"/api/offers/{offer_id}/application", json={"status": "sent"})
+        assert r.status_code == 200
+        assert r.json()["data"]["status"] == "sent"
+        assert r.json()["data"]["reminder_sync"] == "pending"

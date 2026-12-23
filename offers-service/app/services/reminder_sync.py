@@ -33,13 +33,23 @@ class SyncSummary:
     failed: int
 
 
-def reminder_title(type: ReminderType, offer_title: str, company: str | None) -> str:
-    base = f"{_TITLE_PREFIX[type]}: {offer_title}"
+# Si falta menos de un día, el aviso vence ya y "mañana" sería falso.
+_SOON_PREFIX = "Entrevista en menos de 24 h"
+
+
+def reminder_title(
+    type: ReminderType, offer_title: str, company: str | None, *, soon: bool = False
+) -> str:
+    prefix = _SOON_PREFIX if type == "interview" and soon else _TITLE_PREFIX[type]
+    base = f"{prefix}: {offer_title}"
     return _cut(f"{base} · {company}" if company else base, REMINDER_TITLE_MAX)
 
 
 def _cut(text: str, max_units: int) -> str:
-    """Recorta a max_units unidades UTF-16 (como cuenta Zod), sin partir un emoji en dos."""
+    """Recorta a max_units unidades UTF-16, sin partir un emoji en dos.
+
+    Zod v4 cuenta puntos de código; contar unidades UTF-16 es más estricto, así que siempre cabe.
+    """
     encoded = text.encode("utf-16-le")
     if len(encoded) <= max_units * 2:
         return text
@@ -70,7 +80,13 @@ class ReminderSyncService:
         borrado de la oferta, mezclen sus llamadas a reminders-service.
         """
         with self.lock:
-            return self._sync(application_id)
+            try:
+                return self._sync(application_id)
+            except Exception:
+                # El estado ya está guardado: cualquier fallo aquí deja la candidatura pendiente
+                # (se reintentará) en vez de devolver un 500 que invite a repetir el cambio.
+                logger.exception("Sincronización fallida de %s; queda pendiente", application_id)
+                return False
 
     def _sync(self, application_id: str) -> bool:
         # Estado, oferta y hora del último cambio se leen juntos, en una sola transacción corta.
@@ -89,8 +105,9 @@ class ReminderSyncService:
         try:
             # Borrar y volver a poner: así un reintento nunca duplica ni deja uno viejo.
             self.reminders.delete_reminders(application_id)
+            now = self.now()
             for reminder in desired:
-                self._put(application_id, reminder, offer.title, offer.company)
+                self._put(application_id, reminder, offer.title, offer.company, now)
         except RemindersUnavailable as exc:
             # El mensaje de la excepción nunca lleva la clave: es seguro registrarlo.
             logger.warning("Recordatorios pendientes de %s: %s", application_id, exc)
@@ -112,11 +129,17 @@ class ReminderSyncService:
         return SyncSummary(synced=synced, failed=0)
 
     def _put(
-        self, application_id: str, reminder: DesiredReminder, title: str, company: str | None
+        self,
+        application_id: str,
+        reminder: DesiredReminder,
+        title: str,
+        company: str | None,
+        now: datetime,
     ) -> None:
+        soon = reminder.due_at <= now
         self.reminders.put_reminder(
             application_id,
             reminder.type,
-            reminder_title(reminder.type, title, company),
+            reminder_title(reminder.type, title, company, soon=soon),
             reminder.due_at,
         )

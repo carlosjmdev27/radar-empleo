@@ -158,15 +158,20 @@ class OfferService:
         application = self.applications.get_by_offer(offer_id)
         if self.offers.get(offer_id) is None or application is None:
             raise offer_not_found()
+        # 'none': nunca cambió de estado, así que no tiene recordatorios que borrar.
+        if application.reminder_sync != "none":
+            self._delete_reminders(application.id)
+        if not self.offers.delete(offer_id):
+            raise offer_not_found()
+
+    def _delete_reminders(self, application_id: str) -> None:
         try:
-            self.reminders.delete_reminders(application.id)
+            self.reminders.delete_reminders(application_id)
         except RemindersUnavailable:
             raise ServiceUnavailableError(
                 "REMINDERS_UNAVAILABLE",
                 "El servicio de recordatorios no responde; inténtalo en un momento",
             ) from None
-        if not self.offers.delete(offer_id):
-            raise offer_not_found()
 
 
 def _text(changes: Mapping[str, str | None], field: str, current: str) -> str:
