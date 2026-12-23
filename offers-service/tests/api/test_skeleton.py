@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.config import Settings, load_settings
 from app.main import create_app
+from tests.conftest import TEST_INTERNAL_KEY
 
 
 def test_health_returns_ok(client: TestClient) -> None:
@@ -79,13 +80,52 @@ def test_unhandled_error_hides_trace(settings: Settings) -> None:
     assert "secret" not in r.text
 
 
-def test_load_settings_uses_default_path() -> None:
-    assert load_settings({}).db_path.as_posix() == "data/offers.sqlite"
+VALID_ENV = {"INTERNAL_API_KEY": TEST_INTERNAL_KEY}
+
+
+def test_load_settings_uses_defaults() -> None:
+    settings = load_settings(VALID_ENV)
+    assert settings.db_path.as_posix() == "data/offers.sqlite"
+    assert settings.reminders_url == "http://127.0.0.1:8001"
+    assert settings.ai_enabled is False
+    assert settings.ai_model == "claude-opus-5-6"
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {},
+        {"INTERNAL_API_KEY": "corta"},
+        {"INTERNAL_API_KEY": "cambia-esta-clave-por-una-larga-y-aleatoria"},
+    ],
+    ids=["missing", "short", "example"],
+)
+def test_load_settings_rejects_bad_internal_key(env: dict[str, str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        load_settings(env)
+    assert "INTERNAL_API_KEY" in str(caught.value)
+    assert "corta" not in str(caught.value)
+
+
+@pytest.mark.parametrize("value", ["yes", "1", ""])
+def test_load_settings_rejects_ai_enabled_that_is_not_true_or_false(value: str) -> None:
+    with pytest.raises(SystemExit, match="AI_ENABLED"):
+        load_settings({**VALID_ENV, "AI_ENABLED": value})
+
+
+def test_load_settings_reads_ai_enabled_true() -> None:
+    assert load_settings({**VALID_ENV, "AI_ENABLED": "true"}).ai_enabled is True
+
+
+def test_settings_repr_hides_the_key() -> None:
+    settings = load_settings(VALID_ENV)
+    assert TEST_INTERNAL_KEY not in repr(settings)
+    assert TEST_INTERNAL_KEY not in str(settings)
 
 
 def test_load_settings_rejects_empty_path() -> None:
     with pytest.raises(SystemExit):
-        load_settings({"OFFERS_DB_PATH": "  "})
+        load_settings({**VALID_ENV, "OFFERS_DB_PATH": "  "})
 
 
 def test_chunked_body_over_limit_returns_413_on_model_route(settings: Settings) -> None:
@@ -126,3 +166,27 @@ def test_500_has_security_headers(settings: Settings) -> None:
         r = test_client.get("/api/boom")
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["x-frame-options"] == "DENY"
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["clave-con-eñe-0123456789-abcdefghijk", "clave-con\nsalto-0123456789-abcdefghijk"],
+    ids=["non-ascii", "newline"],
+)
+def test_load_settings_rejects_non_printable_ascii_key(key: str) -> None:
+    with pytest.raises(SystemExit) as caught:
+        load_settings({"INTERNAL_API_KEY": key})
+    assert "INTERNAL_API_KEY" in str(caught.value)
+    assert key not in str(caught.value)
+
+
+def test_load_settings_accepts_a_32_char_key_and_rejects_31() -> None:
+    assert load_settings({"INTERNAL_API_KEY": "k" * 32}).internal_api_key == "k" * 32
+    with pytest.raises(SystemExit):
+        load_settings({"INTERNAL_API_KEY": "k" * 31})
+
+
+@pytest.mark.parametrize("url", ["127.0.0.1:8001", "ftp://127.0.0.1:8001"])
+def test_load_settings_rejects_reminders_url_without_http_scheme(url: str) -> None:
+    with pytest.raises(SystemExit, match="REMINDERS_URL"):
+        load_settings({**VALID_ENV, "REMINDERS_URL": url})

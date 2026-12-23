@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from app.config import Settings
 from app.db.connection import connect, transaction
 from app.db.migrations import MIGRATIONS, migrate
 from app.main import create_app
+from tests.conftest import make_settings
 
 
 def test_pragmas_applied(tmp_path: Path) -> None:
@@ -67,7 +67,7 @@ def test_foreign_key_enforced(migrated_conn: sqlite3.Connection) -> None:
 
 
 def test_create_app_creates_database(tmp_path: Path) -> None:
-    create_app(Settings(db_path=tmp_path / "sub" / "x.sqlite"))
+    create_app(make_settings(tmp_path / "sub" / "x.sqlite"))
     assert (tmp_path / "sub" / "x.sqlite").exists()
 
 
