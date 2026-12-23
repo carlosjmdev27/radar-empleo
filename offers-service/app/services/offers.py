@@ -14,10 +14,12 @@ from app.core.types import Requirement
 from app.db.connection import transaction
 from app.repositories.applications import ApplicationRepository
 from app.repositories.offers import OfferRepository
+from app.repositories.questions import QuestionRepository
 from app.repositories.records import (
     ApplicationRecord,
     HistoryRecord,
     OfferRecord,
+    QuestionRecord,
     RequirementRecord,
 )
 from app.repositories.requirements import RequirementRepository
@@ -42,6 +44,7 @@ class OfferDetail:
     history: list[HistoryRecord]
     requirements: list[RequirementRecord]
     fit: FitResult
+    questions: list[QuestionRecord]
 
 
 def offer_not_found() -> NotFoundError:
@@ -59,7 +62,9 @@ class OfferService:
         now: Clock,
         reminders: RemindersClient,
         sync_lock: threading.RLock,
+        questions: QuestionRepository,
     ) -> None:
+        self.questions = questions
         self.reminders = reminders
         self.sync_lock = sync_lock
         self.conn = conn
@@ -90,6 +95,7 @@ class OfferService:
             self.applications.history(application.id),
             requirements,
             _fit(requirements, self.skills.levels_by_name()),
+            self.questions.list_by_offer(offer_id),
         )
 
     def get_offer(self, offer_id: str) -> OfferRecord:

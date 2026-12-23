@@ -52,3 +52,11 @@ class RequirementRecord:
     name: str
     kind: RequirementKind
     source: RequirementSource
+
+
+@dataclass(frozen=True)
+class QuestionRecord:
+    id: str
+    offer_id: str
+    question: str
+    hint: str | None

@@ -7,9 +7,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.clients.ai import AiUnavailable, GeneratedQuestion
 from app.clients.reminders import RemindersUnavailable
 from app.config import Settings
 from app.core.reminders import ReminderType
+from app.core.types import Requirement
 from app.db.connection import connect
 from app.db.migrations import migrate
 from app.main import create_app
@@ -38,6 +40,52 @@ class FakeRemindersClient:
         if self.fail:
             raise RemindersUnavailable("simulado")
         self.calls.append(("delete", application_id))
+
+
+@dataclass
+class FakeAiClient:
+    """IA simulada: nunca llama a la API real (regla de coste 0)."""
+
+    db_path: str = ""
+    fail: bool = False
+    reply: list[Requirement] = field(
+        default_factory=lambda: [
+            Requirement("go", "required"),
+            Requirement("kubernetes", "desirable"),
+        ]
+    )
+    questions_reply: list[GeneratedQuestion] = field(
+        default_factory=lambda: [GeneratedQuestion("¿Qué es una goroutine?", "Concurrencia ligera")]
+    )
+    calls: int = 0
+    could_write: list[bool] = field(default_factory=list)
+
+    def extract_requirements(self, title: str, description: str) -> list[Requirement]:
+        self.calls += 1
+        self._probe_write_lock()
+        if self.fail:
+            raise AiUnavailable("simulado")
+        return self.reply
+
+    def generate_questions(self, title: str, description: str) -> list[GeneratedQuestion]:
+        self.calls += 1
+        self._probe_write_lock()
+        if self.fail:
+            raise AiUnavailable("simulado")
+        return self.questions_reply
+
+    def _probe_write_lock(self) -> None:
+        if not self.db_path:
+            return
+        other = sqlite3.connect(self.db_path, timeout=0)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            other.rollback()
+            self.could_write.append(True)
+        except sqlite3.OperationalError:
+            self.could_write.append(False)
+        finally:
+            other.close()
 
 
 def make_settings(db_path: Path) -> Settings:

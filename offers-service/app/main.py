@@ -17,6 +17,7 @@ from app.api.routes import (
     applications,
     health,
     offers,
+    questions,
     reminder_sync,
     requirements,
     skills,
@@ -72,6 +73,7 @@ def create_app(
     app.include_router(applications.router)
     app.include_router(stats.router)
     app.include_router(reminder_sync.router)
+    app.include_router(questions.router)
     # El último en añadirse es el más externo: las cabeceras cubren también el 413.
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
     app.add_middleware(SecurityHeadersMiddleware)

@@ -19,7 +19,12 @@ from app.core.applications import Status
 from app.core.normalize import normalize_skill
 from app.core.types import RequirementKind
 from app.limits import COMPANY_MAX, DESCRIPTION_MAX, SKILL_NAME_MAX, TITLE_MAX, URL_MAX
-from app.repositories.records import ReminderSync, RequirementRecord, RequirementSource
+from app.repositories.records import (
+    QuestionRecord,
+    ReminderSync,
+    RequirementRecord,
+    RequirementSource,
+)
 
 
 def _valid_once_normalized(name: str) -> str:
@@ -184,10 +189,25 @@ class FitOut(BaseModel):
     items: list[FitItemOut]
 
 
+class QuestionOut(BaseModel):
+    id: str
+    question: str
+    hint: str | None
+
+    @classmethod
+    def from_record(cls, record: QuestionRecord) -> "QuestionOut":
+        return cls(id=record.id, question=record.question, hint=record.hint)
+
+
+class QuestionsOut(BaseModel):
+    questions: list[QuestionOut]
+
+
 class OfferDetailOut(OfferOut):
     application: ApplicationOut
     requirements: list[RequirementOut]
     fit: FitOut
+    questions: list[QuestionOut]
 
 
 class OfferSummaryOut(BaseModel):

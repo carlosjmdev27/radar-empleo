@@ -18,11 +18,13 @@ from app.api.schemas import (
     OfferOut,
     OfferSummaryOut,
     OfferUpdate,
+    QuestionOut,
     RequirementOut,
 )
 from app.clients.reminders import RemindersClient
 from app.repositories.applications import SqliteApplicationRepository
 from app.repositories.offers import SqliteOfferRepository
+from app.repositories.questions import SqliteQuestionRepository
 from app.repositories.requirements import SqliteRequirementRepository
 from app.repositories.skills import SqliteSkillRepository
 from app.services.offers import OfferDetail, OfferService
@@ -48,6 +50,7 @@ def get_service(
         utc_now,
         reminders,
         sync_lock,
+        SqliteQuestionRepository(conn),
     )
 
 
@@ -67,6 +70,7 @@ def detail_out(detail: OfferDetail) -> OfferDetailOut:
         application=application,
         requirements=requirements,
         fit=FitOut(**asdict(detail.fit)),
+        questions=[QuestionOut.from_record(q) for q in detail.questions],
     )
 
 
