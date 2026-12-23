@@ -80,3 +80,34 @@ def test_feminine_and_plural_required_markers_close_block() -> None:
     text = "Deseable Docker\nExperiencia obligatoria en Python"
     kinds = {r.name: r.kind for r in extract_requirements(text)}
     assert kinds == {"docker": "desirable", "python": "required"}
+
+
+def test_non_technology_marker_bullet_does_not_open_block() -> None:
+    text = (
+        "Requisitos:\n- 3 años de experiencia con Python\n- Se valora inglés\n"
+        "- Docker\n- SQL\n- Git"
+    )
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert kinds == {
+        "python": "required",
+        "docker": "required",
+        "sql": "required",
+        "git": "required",
+    }
+
+
+def test_valorable_bullet_does_not_open_block() -> None:
+    text = (
+        "Qué buscamos:\n- Python\n- Valorable experiencia en startups\n"
+        "- Experiencia con Docker y Kubernetes"
+    )
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert set(kinds.values()) == {"required"}
+
+
+def test_sentence_with_marker_does_not_affect_next_line() -> None:
+    kinds = {
+        r.name: r.kind
+        for r in extract_requirements("Es deseable inglés.\nTrabajarás con Python y Docker")
+    }
+    assert kinds == {"python": "required", "docker": "required"}

@@ -1,11 +1,12 @@
 """Extracción de requisitos por reglas: busca el catálogo de tecnologías en el texto.
 
 Reglas de deseables, línea a línea:
-- Un marcador ("se valora", "deseable"...) sin tecnologías delante es un encabezado: lo que
-  sigue en esa línea y en las siguientes es deseable, hasta una línea vacía (si el bloque ya
-  tiene contenido) o una línea de requisitos obligatorios.
-- Un marcador con tecnologías delante solo afecta a su línea: a las tecnologías que van
-  detrás o, si no hay ninguna, a la inmediatamente anterior ("Docker (valorable)").
+- Un marcador ("se valora", "deseable"...) sin nada detrás salvo puntuación ("Se valora:")
+  es un encabezado: las líneas siguientes son deseables, hasta una línea vacía (si el bloque
+  ya tiene contenido) o una línea de requisitos obligatorios.
+- Cualquier otro marcador solo afecta a su línea: a las tecnologías que van detrás o, si no
+  hay ninguna, a la inmediatamente anterior ("Docker (valorable)"). Así "- Se valora inglés"
+  no convierte en deseable el resto de la lista.
 - Si una tecnología aparece como obligatoria y como deseable, queda obligatoria.
 """
 
@@ -19,6 +20,7 @@ _DESIRABLE_MARKERS = re.compile(
     r"\b(se valora|se valorara|valoraremos|valorables?|deseables?|suman|sumara)\b"
 )
 _REQUIRED_MARKERS = re.compile(r"\b(requisitos?|imprescindibles?|obligatori[oa]s?)\b")
+_HEADING_TAIL = re.compile(r"[\s:.\-]*")
 
 _ALIAS_TO_CANONICAL = {alias: name for name, aliases in CATALOG.items() for alias in aliases}
 # Los alias más largos primero, para que "node.js" gane a "node".
@@ -52,8 +54,8 @@ def extract_requirements(text: str) -> list[Requirement]:
             block_has_content = True
         elif marker:
             desirable = _inline_desirable(matches, marker)
-            if not any(m.end() <= marker.start() for m in matches):
-                block_open, block_has_content = True, bool(matches)
+            if _HEADING_TAIL.fullmatch(line[marker.end() :]):
+                block_open, block_has_content = True, False
         else:
             desirable = []
         for match in matches:
