@@ -20,9 +20,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     register_error_handlers(app)
     app.include_router(health.router)
-    # El último en añadirse es el más externo: el límite actúa antes que nada.
-    app.add_middleware(SecurityHeadersMiddleware)
+    # El último en añadirse es el más externo: las cabeceras cubren también el 413.
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
+    app.add_middleware(SecurityHeadersMiddleware)
     return app
 
 

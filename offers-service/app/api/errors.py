@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.middleware import ALL_SECURITY_HEADERS
 from app.services.errors import AppError
 
 logger = logging.getLogger(__name__)
@@ -52,7 +53,10 @@ async def _http_error(_: Request, exc: Exception) -> JSONResponse:
 
 async def _unexpected_error(_: Request, exc: Exception) -> JSONResponse:
     logger.exception("Error no controlado", exc_info=exc)
-    return error_response(500, "INTERNAL_ERROR", "Error interno del servidor")
+    response = error_response(500, "INTERNAL_ERROR", "Error interno del servidor")
+    # Este manejador corre fuera de los middlewares: las cabeceras se ponen aquí.
+    response.headers.update(ALL_SECURITY_HEADERS)
+    return response
 
 
 def register_error_handlers(app: FastAPI) -> None:

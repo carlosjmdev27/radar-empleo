@@ -51,3 +51,32 @@ def test_accents_and_aliases() -> None:
 
 def test_empty_text_returns_empty_list() -> None:
     assert extract_requirements("") == []
+
+
+def test_trailing_marker_applies_to_its_line_only() -> None:
+    text = "- Python\n- Docker (valorable)\n- SQL\n- Java"
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert kinds == {
+        "python": "required",
+        "docker": "desirable",
+        "sql": "required",
+        "java": "required",
+    }
+
+
+def test_blank_line_right_after_heading_keeps_block_open() -> None:
+    text = "Se valora:\n\n- React\n- Docker"
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert kinds == {"react": "desirable", "docker": "desirable"}
+
+
+def test_markers_need_whole_words() -> None:
+    assert extract_requirements("Detalles indeseables aparte, Python") == [
+        Requirement("python", "required")
+    ]
+
+
+def test_feminine_and_plural_required_markers_close_block() -> None:
+    text = "Deseable Docker\nExperiencia obligatoria en Python"
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert kinds == {"docker": "desirable", "python": "required"}

@@ -21,7 +21,9 @@ def connect(path: Path) -> sqlite3.Connection:
 @contextmanager
 def transaction(conn: sqlite3.Connection) -> Iterator[None]:
     """Todo o nada: COMMIT si el bloque termina bien, ROLLBACK si lanza una excepción."""
-    conn.execute("BEGIN")
+    # IMMEDIATE toma el bloqueo de escritura al empezar: si otra conexión está escribiendo,
+    # se espera (busy_timeout) en vez de fallar a mitad con "database is locked".
+    conn.execute("BEGIN IMMEDIATE")
     try:
         yield
     except BaseException:
