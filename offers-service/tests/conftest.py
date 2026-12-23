@@ -1,19 +1,49 @@
 import sqlite3
 from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.clients.reminders import RemindersUnavailable
 from app.config import Settings
+from app.core.reminders import ReminderType
 from app.db.connection import connect
 from app.db.migrations import migrate
 from app.main import create_app
 
+TEST_INTERNAL_KEY = "test-internal-key-0123456789-abcdefghijk"
+
+
+@dataclass
+class FakeRemindersClient:
+    """Sustituye a reminders-service en los tests: guarda las llamadas y puede simular una caída."""
+
+    fail: bool = False
+    calls: list[tuple[str, ...]] = field(default_factory=list)
+
+    def put_reminder(
+        self, application_id: str, type: ReminderType, title: str, due_at: datetime
+    ) -> None:
+        if self.fail:
+            raise RemindersUnavailable("simulado")
+        self.calls.append(("put", application_id, type, title, due_at.isoformat()))
+
+    def delete_reminders(self, application_id: str) -> None:
+        if self.fail:
+            raise RemindersUnavailable("simulado")
+        self.calls.append(("delete", application_id))
+
+
+def make_settings(db_path: Path) -> Settings:
+    return Settings(db_path=db_path, internal_api_key=TEST_INTERNAL_KEY)
+
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(db_path=tmp_path / "test.sqlite")
+    return make_settings(tmp_path / "test.sqlite")
 
 
 @pytest.fixture
