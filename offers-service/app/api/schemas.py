@@ -1,5 +1,6 @@
 """Esquemas de entrada y salida de la API (validación en frontera con Pydantic)."""
 
+from datetime import UTC
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
@@ -203,6 +204,13 @@ class ApplicationUpdate(StrictModel):
 
     @model_validator(mode="after")
     def _date_only_for_interview(self) -> Self:
-        if self.interview_at is not None and self.status != "interview":
+        if self.interview_at is None:
+            return self
+        if self.status != "interview":
             raise ValueError("La fecha solo se indica al pasar a entrevista")
+        try:
+            # Se guarda en UTC: una fecha extrema (año 9999 con zona negativa) se desborda.
+            self.interview_at = self.interview_at.astimezone(UTC)
+        except OverflowError as exc:
+            raise ValueError("La fecha de la entrevista está fuera de rango") from exc
         return self

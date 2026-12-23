@@ -120,3 +120,10 @@ def test_change_is_atomic(
     assert put({"status": "sent"}).status_code == 500
     monkeypatch.undo()
     assert client.get(f"/api/offers/{offer_id}").json()["data"]["application"]["status"] == "saved"
+
+
+def test_date_overflowing_utc_is_400(put: Put) -> None:
+    put({"status": "sent"})
+    r = put({"status": "interview", "interview_at": "9999-12-31T23:00:00-05:00"})
+    assert r.status_code == 400
+    assert r.json()["error"]["code"] == "VALIDATION_ERROR"
