@@ -15,7 +15,9 @@ from pydantic import (
 
 from app.core.applications import Status
 from app.core.normalize import normalize_skill
+from app.core.types import RequirementKind
 from app.limits import COMPANY_MAX, DESCRIPTION_MAX, SKILL_NAME_MAX, TITLE_MAX, URL_MAX
+from app.repositories.records import RequirementRecord, RequirementSource
 
 
 def _valid_once_normalized(name: str) -> str:
@@ -146,8 +148,30 @@ class ApplicationOut(BaseModel):
     history: list[HistoryOut]
 
 
+class RequirementCreate(StrictModel):
+    name: SkillName
+    kind: RequirementKind
+
+
+class RequirementOut(BaseModel):
+    id: str
+    name: str
+    kind: RequirementKind
+    source: RequirementSource
+
+    @classmethod
+    def from_record(cls, record: RequirementRecord) -> "RequirementOut":
+        return cls(id=record.id, name=record.name, kind=record.kind, source=record.source)
+
+
+class AnalysisOut(BaseModel):
+    source: RequirementSource
+    requirements: list[RequirementOut]
+
+
 class OfferDetailOut(OfferOut):
     application: ApplicationOut
+    requirements: list[RequirementOut]
 
 
 class OfferSummaryOut(BaseModel):

@@ -1,8 +1,12 @@
 """Filas de la base de datos tal como las devuelven los repositorios."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 from app.core.applications import Status
+from app.core.types import RequirementKind
+
+RequirementSource = Literal["rules", "ai", "manual"]
 
 
 @dataclass(frozen=True)
@@ -38,3 +42,12 @@ class HistoryRecord:
     application_id: str
     status: Status
     changed_at: str
+
+
+@dataclass(frozen=True)
+class RequirementRecord:
+    id: str
+    offer_id: str
+    name: str
+    kind: RequirementKind
+    source: RequirementSource

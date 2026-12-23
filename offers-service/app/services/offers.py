@@ -10,7 +10,13 @@ from app.core.applications import Status
 from app.db.connection import transaction
 from app.repositories.applications import ApplicationRepository
 from app.repositories.offers import OfferRepository
-from app.repositories.records import ApplicationRecord, HistoryRecord, OfferRecord
+from app.repositories.records import (
+    ApplicationRecord,
+    HistoryRecord,
+    OfferRecord,
+    RequirementRecord,
+)
+from app.repositories.requirements import RequirementRepository
 from app.services.errors import NotFoundError
 
 Clock = Callable[[], datetime]
@@ -28,6 +34,7 @@ class OfferDetail:
     offer: OfferRecord
     application: ApplicationRecord
     history: list[HistoryRecord]
+    requirements: list[RequirementRecord]
 
 
 def offer_not_found() -> NotFoundError:
@@ -40,11 +47,13 @@ class OfferService:
         conn: sqlite3.Connection,
         offers: OfferRepository,
         applications: ApplicationRepository,
+        requirements: RequirementRepository,
         now: Clock,
     ) -> None:
         self.conn = conn
         self.offers = offers
         self.applications = applications
+        self.requirements = requirements
         self.now = now
 
     def list(self) -> list[OfferSummary]:
@@ -55,7 +64,12 @@ class OfferService:
         application = self.applications.get_by_offer(offer_id)
         if application is None:  # no debería ocurrir: se crean juntas
             raise offer_not_found()
-        return OfferDetail(offer, application, self.applications.history(application.id))
+        return OfferDetail(
+            offer,
+            application,
+            self.applications.history(application.id),
+            self.requirements.list_by_offer(offer_id),
+        )
 
     def get_offer(self, offer_id: str) -> OfferRecord:
         offer = self.offers.get(offer_id)
