@@ -8,11 +8,14 @@ from app.api.errors import register_error_handlers
 from app.api.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
 from app.api.routes import health
 from app.config import Settings, load_settings
+from app.db.connection import connect
+from app.db.migrations import migrate
 from app.limits import MAX_BODY_BYTES
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings(os.environ)
+    _prepare_database(settings)
     app = FastAPI(title="Radar de empleo · offers-service")
     app.state.settings = settings
     register_error_handlers(app)
@@ -21,3 +24,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
     return app
+
+
+def _prepare_database(settings: Settings) -> None:
+    conn = connect(settings.db_path)
+    try:
+        migrate(conn)
+    finally:
+        conn.close()
