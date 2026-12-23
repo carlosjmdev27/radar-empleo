@@ -2,14 +2,20 @@
 
 import json
 
+from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-SECURITY_HEADERS = [
-    (b"x-content-type-options", b"nosniff"),
-    (b"x-frame-options", b"DENY"),
-    (b"referrer-policy", b"no-referrer"),
-]
-CSP_HEADER = (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'")
+BASE_SECURITY_HEADERS = {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+}
+CSP_VALUE = "default-src 'none'; frame-ancestors 'none'"
+# Para respuestas creadas fuera de los middlewares (errores 500).
+ALL_SECURITY_HEADERS = {**BASE_SECURITY_HEADERS, "content-security-policy": CSP_VALUE}
+SECURITY_HEADERS = [(k.encode(), v.encode()) for k, v in BASE_SECURITY_HEADERS.items()]
+CSP_HEADER = (b"content-security-policy", CSP_VALUE.encode())
+TOO_LARGE_MESSAGE = "La petición es demasiado grande"
 # La documentación interactiva carga scripts externos: no lleva CSP.
 CSP_EXEMPT_PATHS = {"/docs", "/openapi.json"}
 
@@ -34,8 +40,11 @@ class SecurityHeadersMiddleware:
         await self.app(scope, receive, send_with_headers)
 
 
-class PayloadTooLargeError(Exception):
-    pass
+class PayloadTooLargeError(HTTPException):
+    """Es una HTTPException para que FastAPI no la convierta en 400 al leer el cuerpo."""
+
+    def __init__(self) -> None:
+        super().__init__(status_code=413, detail=TOO_LARGE_MESSAGE)
 
 
 class BodySizeLimitMiddleware:
@@ -94,7 +103,7 @@ class BodySizeLimitMiddleware:
                 "success": False,
                 "error": {
                     "code": "PAYLOAD_TOO_LARGE",
-                    "message": "La petición es demasiado grande",
+                    "message": TOO_LARGE_MESSAGE,
                 },
             }
         ).encode()
