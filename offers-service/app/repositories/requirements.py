@@ -12,6 +12,7 @@ _ORDER = " ORDER BY CASE kind WHEN 'required' THEN 0 ELSE 1 END, name"
 
 class RequirementRepository(Protocol):
     def list_by_offer(self, offer_id: str) -> list[RequirementRecord]: ...
+    def list_all(self) -> dict[str, list[RequirementRecord]]: ...
     def get(self, requirement_id: str) -> RequirementRecord | None: ...
     def insert(self, record: RequirementRecord) -> None: ...
     def update(self, record: RequirementRecord) -> None: ...
@@ -36,6 +37,13 @@ class SqliteRequirementRepository:
     def list_by_offer(self, offer_id: str) -> list[RequirementRecord]:
         rows = self.conn.execute(_SELECT + " WHERE offer_id = ?" + _ORDER, (offer_id,)).fetchall()
         return [_to_record(row) for row in rows]
+
+    def list_all(self) -> dict[str, list[RequirementRecord]]:
+        """Todos los requisitos agrupados por oferta: una consulta para todo el listado."""
+        grouped: dict[str, list[RequirementRecord]] = {}
+        for row in self.conn.execute(_SELECT + _ORDER).fetchall():
+            grouped.setdefault(row["offer_id"], []).append(_to_record(row))
+        return grouped
 
     def get(self, requirement_id: str) -> RequirementRecord | None:
         row = self.conn.execute(_SELECT + " WHERE id = ?", (requirement_id,)).fetchone()

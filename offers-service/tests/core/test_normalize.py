@@ -31,3 +31,8 @@ def test_catalog_aliases_are_normalized() -> None:
 def test_aliases_are_unique_across_catalog() -> None:
     all_aliases = [alias for aliases in CATALOG.values() for alias in aliases]
     assert len(all_aliases) == len(set(all_aliases))
+
+
+@pytest.mark.parametrize(("raw", "canonical"), [("React JS", "react"), ("REST API", "rest")])
+def test_common_variants_cross_with_catalog(raw: str, canonical: str) -> None:
+    assert normalize_skill(raw) == canonical

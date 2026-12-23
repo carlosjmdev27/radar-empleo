@@ -7,6 +7,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from app.core.applications import Status
+from app.core.fit import FitResult, compute_fit
+from app.core.types import Requirement
 from app.db.connection import transaction
 from app.repositories.applications import ApplicationRepository
 from app.repositories.offers import OfferRepository
@@ -17,6 +19,7 @@ from app.repositories.records import (
     RequirementRecord,
 )
 from app.repositories.requirements import RequirementRepository
+from app.repositories.skills import SkillRepository
 from app.services.errors import NotFoundError
 
 Clock = Callable[[], datetime]
@@ -27,6 +30,7 @@ EDITABLE_FIELDS = frozenset({"title", "company", "url", "description"})
 class OfferSummary:
     offer: OfferRecord
     status: Status
+    fit: FitResult
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,7 @@ class OfferDetail:
     application: ApplicationRecord
     history: list[HistoryRecord]
     requirements: list[RequirementRecord]
+    fit: FitResult
 
 
 def offer_not_found() -> NotFoundError:
@@ -48,27 +53,37 @@ class OfferService:
         offers: OfferRepository,
         applications: ApplicationRepository,
         requirements: RequirementRepository,
+        skills: SkillRepository,
         now: Clock,
     ) -> None:
         self.conn = conn
         self.offers = offers
         self.applications = applications
         self.requirements = requirements
+        self.skills = skills
         self.now = now
 
     def list(self) -> list[OfferSummary]:
-        return [OfferSummary(offer, status) for offer, status in self.offers.list_with_status()]
+        # El encaje se calcula al consultar y no se guarda: así sigue al día si cambia el perfil.
+        levels = self.skills.levels_by_name()
+        requirements = self.requirements.list_all()
+        return [
+            OfferSummary(offer, status, _fit(requirements.get(offer.id, []), levels))
+            for offer, status in self.offers.list_with_status()
+        ]
 
     def get(self, offer_id: str) -> OfferDetail:
         offer = self.get_offer(offer_id)
         application = self.applications.get_by_offer(offer_id)
         if application is None:  # no debería ocurrir: se crean juntas
             raise offer_not_found()
+        requirements = self.requirements.list_by_offer(offer_id)
         return OfferDetail(
             offer,
             application,
             self.applications.history(application.id),
-            self.requirements.list_by_offer(offer_id),
+            requirements,
+            _fit(requirements, self.skills.levels_by_name()),
         )
 
     def get_offer(self, offer_id: str) -> OfferRecord:
@@ -130,3 +145,7 @@ def _text(changes: Mapping[str, str | None], field: str, current: str) -> str:
     if value is None:
         raise ValueError(f"El campo {field} no admite null")
     return value
+
+
+def _fit(requirements: list[RequirementRecord], levels: Mapping[str, int]) -> FitResult:
+    return compute_fit([Requirement(r.name, r.kind) for r in requirements], levels)

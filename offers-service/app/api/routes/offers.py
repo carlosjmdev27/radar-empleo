@@ -10,6 +10,7 @@ from app.api.deps import get_conn
 from app.api.errors import ok
 from app.api.schemas import (
     ApplicationOut,
+    FitOut,
     HistoryOut,
     OfferCreate,
     OfferDetailOut,
@@ -21,6 +22,7 @@ from app.api.schemas import (
 from app.repositories.applications import SqliteApplicationRepository
 from app.repositories.offers import SqliteOfferRepository
 from app.repositories.requirements import SqliteRequirementRepository
+from app.repositories.skills import SqliteSkillRepository
 from app.services.offers import OfferDetail, OfferService
 
 router = APIRouter(prefix="/api/offers", tags=["offers"])
@@ -36,6 +38,7 @@ def get_service(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> Offer
         SqliteOfferRepository(conn),
         SqliteApplicationRepository(conn),
         SqliteRequirementRepository(conn),
+        SqliteSkillRepository(conn),
         utc_now,
     )
 
@@ -51,7 +54,10 @@ def detail_out(detail: OfferDetail) -> OfferDetailOut:
     )
     requirements = [RequirementOut.from_record(r) for r in detail.requirements]
     return OfferDetailOut(
-        **asdict(detail.offer), application=application, requirements=requirements
+        **asdict(detail.offer),
+        application=application,
+        requirements=requirements,
+        fit=FitOut(**asdict(detail.fit)),
     )
 
 
@@ -65,6 +71,7 @@ def list_offers(service: Service) -> dict[str, object]:
                 company=s.offer.company,
                 status=s.status,
                 created_at=s.offer.created_at,
+                fit_score=s.fit.score,
             )
             for s in service.list()
         ]
