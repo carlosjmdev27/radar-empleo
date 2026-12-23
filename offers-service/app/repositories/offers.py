@@ -1,0 +1,69 @@
+"""Acceso a datos de las ofertas. Todo el SQL de offers vive aquí."""
+
+import sqlite3
+from typing import Protocol
+
+from app.repositories.records import OfferRecord
+
+_COLUMNS = "id, title, company, url, description, created_at, updated_at"
+
+
+class OfferRepository(Protocol):
+    def list(self) -> list[OfferRecord]: ...
+    def get(self, offer_id: str) -> OfferRecord | None: ...
+    def insert(self, record: OfferRecord) -> None: ...
+    def update(self, record: OfferRecord) -> None: ...
+    def delete(self, offer_id: str) -> bool: ...
+
+
+def _to_record(row: sqlite3.Row) -> OfferRecord:
+    return OfferRecord(**{key: row[key] for key in row.keys()})  # noqa: SIM118
+
+
+class SqliteOfferRepository:
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+
+    def list(self) -> list[OfferRecord]:
+        rows = self.conn.execute(
+            f"SELECT {_COLUMNS} FROM offers ORDER BY created_at DESC, rowid DESC"  # noqa: S608
+        ).fetchall()
+        return [_to_record(row) for row in rows]
+
+    def get(self, offer_id: str) -> OfferRecord | None:
+        row = self.conn.execute(
+            f"SELECT {_COLUMNS} FROM offers WHERE id = ?",  # noqa: S608
+            (offer_id,),
+        ).fetchone()
+        return _to_record(row) if row else None
+
+    def insert(self, record: OfferRecord) -> None:
+        self.conn.execute(
+            f"INSERT INTO offers ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)",  # noqa: S608
+            (
+                record.id,
+                record.title,
+                record.company,
+                record.url,
+                record.description,
+                record.created_at,
+                record.updated_at,
+            ),
+        )
+
+    def update(self, record: OfferRecord) -> None:
+        self.conn.execute(
+            "UPDATE offers SET title = ?, company = ?, url = ?, description = ?, updated_at = ?"
+            " WHERE id = ?",
+            (
+                record.title,
+                record.company,
+                record.url,
+                record.description,
+                record.updated_at,
+                record.id,
+            ),
+        )
+
+    def delete(self, offer_id: str) -> bool:
+        return self.conn.execute("DELETE FROM offers WHERE id = ?", (offer_id,)).rowcount > 0
