@@ -1,57 +1,15 @@
-import sqlite3
 from collections.abc import Iterator
-from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.clients.ai import AiUnavailable, AnthropicAiClient, GeneratedQuestion
+from app.clients.ai import AnthropicAiClient
 from app.config import Settings
-from app.core.types import Requirement
 from app.main import create_app
-from tests.conftest import FakeRemindersClient
+from tests.conftest import FakeAiClient, FakeRemindersClient
 
 DESCRIPTION = "Requisitos:\n- Python\nSe valora:\n- React"
-
-
-@dataclass
-class FakeAiClient:
-    """IA simulada: nunca llama a la API real (regla de coste 0)."""
-
-    db_path: str = ""
-    fail: bool = False
-    reply: list[Requirement] = field(
-        default_factory=lambda: [
-            Requirement("go", "required"),
-            Requirement("kubernetes", "desirable"),
-        ]
-    )
-    calls: int = 0
-    could_write: list[bool] = field(default_factory=list)
-
-    def extract_requirements(self, title: str, description: str) -> list[Requirement]:
-        self.calls += 1
-        self._probe_write_lock()
-        if self.fail:
-            raise AiUnavailable("simulado")
-        return self.reply
-
-    def generate_questions(self, title: str, description: str) -> list[GeneratedQuestion]:
-        return []
-
-    def _probe_write_lock(self) -> None:
-        if not self.db_path:
-            return
-        other = sqlite3.connect(self.db_path, timeout=0)
-        try:
-            other.execute("BEGIN IMMEDIATE")
-            other.rollback()
-            self.could_write.append(True)
-        except sqlite3.OperationalError:
-            self.could_write.append(False)
-        finally:
-            other.close()
 
 
 @pytest.fixture

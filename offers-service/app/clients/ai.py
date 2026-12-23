@@ -12,6 +12,7 @@ Defensas:
 - Cualquier fallo (red, rechazo, JSON cortado, esquema) es AiUnavailable: la app usa las reglas.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypeVar
 
@@ -97,7 +98,7 @@ class AnthropicAiClient:
 
     def generate_questions(self, title: str, description: str) -> list[GeneratedQuestion]:
         output = self._ask(QUESTIONS_PROMPT, title, description, QuestionsOutput)
-        return clean_questions(output.questions)
+        return clean_questions(GeneratedQuestion(i.question, i.hint) for i in output.questions)
 
     def _ask(self, system: str, title: str, description: str, schema: type[Output]) -> Output:
         try:
@@ -147,7 +148,8 @@ def clean_requirements(items: list[RequirementItem]) -> list[Requirement]:
     return [Requirement(name, kind) for name, kind in ordered][:AI_MAX_REQUIREMENTS]
 
 
-def clean_questions(items: list[QuestionItem]) -> list[GeneratedQuestion]:
+def clean_questions(items: Iterable[GeneratedQuestion]) -> list[GeneratedQuestion]:
+    """Recorta espacios y longitudes, descarta preguntas vacías y limita a AI_MAX_QUESTIONS."""
     questions = [
         GeneratedQuestion(item.question.strip()[:QUESTION_MAX], item.hint.strip()[:HINT_MAX])
         for item in items
