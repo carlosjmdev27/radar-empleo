@@ -1,9 +1,9 @@
-import Database from "better-sqlite3";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 
 import { createApp } from "../src/app.js";
 import { ConfigError, loadConfig } from "../src/config.js";
+import { openDatabase } from "../src/db.js";
 import { TEST_KEY, testConfig } from "./helpers.js";
 
 interface ErrorBody {
@@ -12,7 +12,7 @@ interface ErrorBody {
 }
 
 function app() {
-  return createApp({ db: new Database(":memory:"), config: testConfig() });
+  return createApp({ db: openDatabase(":memory:"), config: testConfig() });
 }
 
 describe("app skeleton", () => {
