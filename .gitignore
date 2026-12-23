@@ -1,0 +1,22 @@
+# Secretos y datos
+.env
+*.sqlite
+*.sqlite-*
+data/
+
+# Entornos y cachés
+.venv/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+node_modules/
+dist/
+build/
+coverage/
+
+# Documentación local (regla 5.C.11)
+*.md
+
+# Espacio de trabajo de Claude
+.superpowers/
