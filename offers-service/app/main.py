@@ -1,0 +1,23 @@
+"""Punto de entrada: uvicorn --factory app.main:create_app --host 127.0.0.1 --port 8000"""
+
+import os
+
+from fastapi import FastAPI
+
+from app.api.errors import register_error_handlers
+from app.api.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from app.api.routes import health
+from app.config import Settings, load_settings
+from app.limits import MAX_BODY_BYTES
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or load_settings(os.environ)
+    app = FastAPI(title="Radar de empleo · offers-service")
+    app.state.settings = settings
+    register_error_handlers(app)
+    app.include_router(health.router)
+    # El último en añadirse es el más externo: el límite actúa antes que nada.
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
+    return app
