@@ -4,6 +4,7 @@ from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -193,3 +194,15 @@ class OfferSummaryOut(BaseModel):
     status: Status
     created_at: str
     fit_score: int | None
+
+
+class ApplicationUpdate(StrictModel):
+    status: Status
+    # AwareDatetime: una fecha sin zona horaria ("2099-01-14T10:00:00") se rechaza con 400.
+    interview_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _date_only_for_interview(self) -> Self:
+        if self.interview_at is not None and self.status != "interview":
+            raise ValueError("La fecha solo se indica al pasar a entrevista")
+        return self
