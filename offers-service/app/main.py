@@ -6,7 +6,7 @@ from fastapi import FastAPI
 
 from app.api.errors import register_error_handlers
 from app.api.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
-from app.api.routes import health
+from app.api.routes import health, skills
 from app.config import Settings, load_settings
 from app.db.connection import connect
 from app.db.migrations import migrate
@@ -20,6 +20,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     register_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(skills.router)
     # El último en añadirse es el más externo: el límite actúa antes que nada.
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
