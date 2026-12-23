@@ -1,8 +1,12 @@
 """Extracción de requisitos por reglas: busca el catálogo de tecnologías en el texto.
 
-Regla de deseables: tras un marcador ("se valora", "deseable"...) todo lo que sigue en esa
-línea y en las siguientes es deseable, hasta una línea vacía o una línea de requisitos
-obligatorios. Si una tecnología aparece como obligatoria y como deseable, queda obligatoria.
+Reglas de deseables, línea a línea:
+- Un marcador ("se valora", "deseable"...) sin tecnologías delante es un encabezado: lo que
+  sigue en esa línea y en las siguientes es deseable, hasta una línea vacía (si el bloque ya
+  tiene contenido) o una línea de requisitos obligatorios.
+- Un marcador con tecnologías delante solo afecta a su línea: a las tecnologías que van
+  detrás o, si no hay ninguna, a la inmediatamente anterior ("Docker (valorable)").
+- Si una tecnología aparece como obligatoria y como deseable, queda obligatoria.
 """
 
 import re
@@ -11,8 +15,10 @@ from app.core.catalog import CATALOG
 from app.core.normalize import normalize_text
 from app.core.types import Requirement, RequirementKind
 
-_DESIRABLE_MARKERS = re.compile(r"se valora|valorable|deseable|suman|sumara")
-_REQUIRED_MARKERS = re.compile(r"requisitos|imprescindible|obligatorio")
+_DESIRABLE_MARKERS = re.compile(
+    r"\b(se valora|se valorara|valoraremos|valorables?|deseables?|suman|sumara)\b"
+)
+_REQUIRED_MARKERS = re.compile(r"\b(requisitos?|imprescindibles?|obligatori[oa]s?)\b")
 
 _ALIAS_TO_CANONICAL = {alias: name for name, aliases in CATALOG.items() for alias in aliases}
 # Los alias más largos primero, para que "node.js" gane a "node".
@@ -22,21 +28,38 @@ _TECHNOLOGY = re.compile(
 )
 
 
+def _inline_desirable(matches: list[re.Match[str]], marker: re.Match[str]) -> list[re.Match[str]]:
+    after = [m for m in matches if m.start() >= marker.end()]
+    if after:
+        return after
+    before = [m for m in matches if m.end() <= marker.start()]
+    return before[-1:]
+
+
 def extract_requirements(text: str) -> list[Requirement]:
     found: dict[str, RequirementKind] = {}
-    in_desirable_block = False
+    block_open = block_has_content = False
     for line in normalize_text(text).splitlines():
-        if not line.strip() or _REQUIRED_MARKERS.search(line):
-            in_desirable_block = False
+        if not line.strip():
+            block_open = block_open and not block_has_content
+            continue
+        if _REQUIRED_MARKERS.search(line):
+            block_open = False
+        matches = list(_TECHNOLOGY.finditer(line))
         marker = _DESIRABLE_MARKERS.search(line)
-        desirable_from = 0 if in_desirable_block else (marker.end() if marker else None)
-        for match in _TECHNOLOGY.finditer(line):
+        if block_open:
+            desirable = matches
+            block_has_content = True
+        elif marker:
+            desirable = _inline_desirable(matches, marker)
+            if not any(m.end() <= marker.start() for m in matches):
+                block_open, block_has_content = True, bool(matches)
+        else:
+            desirable = []
+        for match in matches:
             name = _ALIAS_TO_CANONICAL[match.group(1)]
-            is_desirable = desirable_from is not None and match.start() >= desirable_from
-            if not is_desirable:
-                found[name] = "required"
-            else:
+            if match in desirable:
                 found.setdefault(name, "desirable")
-        if marker:
-            in_desirable_block = True
+            else:
+                found[name] = "required"
     return [Requirement(name, kind) for name, kind in sorted(found.items())]

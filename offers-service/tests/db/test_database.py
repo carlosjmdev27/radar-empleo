@@ -69,3 +69,15 @@ def test_foreign_key_enforced(migrated_conn: sqlite3.Connection) -> None:
 def test_create_app_creates_database(tmp_path: Path) -> None:
     create_app(Settings(db_path=tmp_path / "sub" / "x.sqlite"))
     assert (tmp_path / "sub" / "x.sqlite").exists()
+
+
+def test_transaction_takes_write_lock_immediately(tmp_path: Path) -> None:
+    path = tmp_path / "lock.sqlite"
+    conn = connect(path)
+    migrate(conn)
+    other = connect(path)
+    other.execute("PRAGMA busy_timeout = 0")
+    with transaction(conn), pytest.raises(sqlite3.OperationalError):
+        other.execute("INSERT INTO skills VALUES ('1', 'python', 2)")
+    conn.close()
+    other.close()
