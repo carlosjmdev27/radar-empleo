@@ -47,6 +47,11 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, _next
     res.status(err.status).json(body(err.code, err.message, err.details));
     return;
   }
+  if (err instanceof URIError) {
+    // Un parámetro de la URL mal codificado (p. ej. %ZZ) es un error del cliente, no del servidor.
+    res.status(400).json(body("VALIDATION_ERROR", "La URL no es válida"));
+    return;
+  }
   if (err instanceof ZodError) {
     const details = err.issues.map((issue) => ({ field: issue.path.join("."), message: issue.message }));
     res.status(400).json(body("VALIDATION_ERROR", "Datos no válidos", details));
