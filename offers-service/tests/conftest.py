@@ -28,3 +28,12 @@ def migrated_conn(tmp_path: Path) -> Iterator[sqlite3.Connection]:
     migrate(conn)
     yield conn
     conn.close()
+
+
+@pytest.fixture
+def offer_id(client: TestClient) -> str:
+    r = client.post(
+        "/api/offers", json={"title": "Junior", "description": "Python y SQL. Se valora React."}
+    )
+    offer: str = r.json()["data"]["id"]
+    return offer

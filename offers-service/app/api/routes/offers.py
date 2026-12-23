@@ -16,9 +16,11 @@ from app.api.schemas import (
     OfferOut,
     OfferSummaryOut,
     OfferUpdate,
+    RequirementOut,
 )
 from app.repositories.applications import SqliteApplicationRepository
 from app.repositories.offers import SqliteOfferRepository
+from app.repositories.requirements import SqliteRequirementRepository
 from app.services.offers import OfferDetail, OfferService
 
 router = APIRouter(prefix="/api/offers", tags=["offers"])
@@ -30,7 +32,11 @@ def utc_now() -> datetime:
 
 def get_service(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> OfferService:
     return OfferService(
-        conn, SqliteOfferRepository(conn), SqliteApplicationRepository(conn), utc_now
+        conn,
+        SqliteOfferRepository(conn),
+        SqliteApplicationRepository(conn),
+        SqliteRequirementRepository(conn),
+        utc_now,
     )
 
 
@@ -43,7 +49,10 @@ def detail_out(detail: OfferDetail) -> OfferDetailOut:
         interview_at=detail.application.interview_at,
         history=[HistoryOut(status=h.status, changed_at=h.changed_at) for h in detail.history],
     )
-    return OfferDetailOut(**asdict(detail.offer), application=application)
+    requirements = [RequirementOut.from_record(r) for r in detail.requirements]
+    return OfferDetailOut(
+        **asdict(detail.offer), application=application, requirements=requirements
+    )
 
 
 @router.get("")
