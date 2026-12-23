@@ -1,0 +1,53 @@
+from app.core.extraction import extract_requirements
+from app.core.types import Requirement
+
+
+def test_required_and_desirable_split() -> None:
+    text = "Buscamos perfil con Python y SQL.\nSe valora: React y Docker."
+    assert extract_requirements(text) == [
+        Requirement("docker", "desirable"),
+        Requirement("python", "required"),
+        Requirement("react", "desirable"),
+        Requirement("sql", "required"),
+    ]
+
+
+def test_marker_mid_line_only_affects_what_follows() -> None:
+    text = "Python y SQL. Se valora React."
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert kinds == {"python": "required", "sql": "required", "react": "desirable"}
+
+
+def test_desirable_block_until_blank_line() -> None:
+    text = "Deseable:\n- Scrum\n- Git\n\nImprescindible Node"
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert kinds == {"scrum": "desirable", "git": "desirable", "node.js": "required"}
+
+
+def test_required_heading_ends_desirable_block() -> None:
+    text = "Se valora Docker\nRequisitos: Python"
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert kinds == {"docker": "desirable", "python": "required"}
+
+
+def test_required_wins_over_desirable() -> None:
+    text = "Python obligatorio.\nSe valora Python avanzado."
+    assert extract_requirements(text) == [Requirement("python", "required")]
+
+
+def test_javascript_does_not_match_java() -> None:
+    names = [r.name for r in extract_requirements("Experiencia en JavaScript")]
+    assert names == ["javascript"]
+
+
+def test_word_boundaries() -> None:
+    assert extract_requirements("Equipo reactivo y gitano") == []
+
+
+def test_accents_and_aliases() -> None:
+    names = [r.name for r in extract_requirements("Experiencia con NodeJS y Microservicíos")]
+    assert names == ["microservicios", "node.js"]
+
+
+def test_empty_text_returns_empty_list() -> None:
+    assert extract_requirements("") == []
