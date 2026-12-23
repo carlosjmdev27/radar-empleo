@@ -1,5 +1,6 @@
 """Casos de uso del perfil de habilidades."""
 
+import sqlite3
 import uuid
 from dataclasses import replace
 
@@ -20,7 +21,10 @@ class SkillService:
         normalized = normalize_skill(name)
         self._ensure_name_free(normalized)
         record = SkillRecord(id=str(uuid.uuid4()), name=normalized, level=level)
-        self.repo.insert(record)
+        try:
+            self.repo.insert(record)
+        except sqlite3.IntegrityError as exc:
+            raise _duplicate(normalized) from exc
         return record
 
     def update(self, skill_id: str, name: str | None, level: int | None) -> SkillRecord:
@@ -32,7 +36,10 @@ class SkillService:
             record = replace(record, name=normalized)
         if level is not None:
             record = replace(record, level=level)
-        self.repo.update(record)
+        try:
+            self.repo.update(record)
+        except sqlite3.IntegrityError as exc:
+            raise _duplicate(record.name) from exc
         return record
 
     def delete(self, skill_id: str) -> None:
@@ -47,7 +54,13 @@ class SkillService:
 
     def _ensure_name_free(self, name: str) -> None:
         if self.repo.get_by_name(name) is not None:
-            raise BusinessRuleError("SKILL_ALREADY_EXISTS", f"Ya tienes la habilidad '{name}'")
+            raise _duplicate(name)
+
+
+def _duplicate(name: str) -> BusinessRuleError:
+    # La comprobación previa da un mensaje claro; la restricción UNIQUE cubre dos peticiones
+    # simultáneas que pasen ambas la comprobación.
+    return BusinessRuleError("SKILL_ALREADY_EXISTS", f"Ya tienes la habilidad '{name}'")
 
 
 def _not_found() -> NotFoundError:

@@ -5,19 +5,28 @@ import unicodedata
 
 from app.core.catalog import CATALOG
 
-_SPACES = re.compile(r"[ \t]+")
+_WHITESPACE = re.compile(r"\s+")
 _ALIAS_TO_CANONICAL = {
     alias: canonical for canonical, aliases in CATALOG.items() for alias in aliases
 }
 
 
 def normalize_text(text: str) -> str:
-    """Minúsculas y sin tildes. Conserva saltos de línea y puntuación."""
-    decomposed = unicodedata.normalize("NFKD", text.lower())
+    """Minúsculas y sin tildes. Conserva saltos de línea y puntuación.
+
+    NFKD va antes de lower(): así "ℙython" pasa a "Python" y después a "python".
+    """
+    decomposed = unicodedata.normalize("NFKD", text).lower()
     return "".join(char for char in decomposed if not unicodedata.combining(char))
 
 
 def normalize_skill(name: str) -> str:
-    """Nombre canónico si es un alias conocido; si no, el texto limpio."""
-    cleaned = _SPACES.sub(" ", normalize_text(name)).strip()
+    """Nombre canónico si es un alias conocido; si no, el texto limpio.
+
+    Cualquier espacio en blanco (también saltos de línea) cuenta como un espacio, y se quitan
+    los caracteres de control e invisibles (categorías Unicode C*).
+    """
+    spaced = _WHITESPACE.sub(" ", normalize_text(name))
+    visible = "".join(char for char in spaced if not unicodedata.category(char).startswith("C"))
+    cleaned = visible.strip()
     return _ALIAS_TO_CANONICAL.get(cleaned, cleaned)
