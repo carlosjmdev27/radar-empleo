@@ -50,6 +50,16 @@ class StrictModel(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _no_nul_characters(cls, data: object) -> object:
+        # SQLite corta los textos en el carácter NUL: "\x00abc" contaría como vacío.
+        if isinstance(data, dict) and any(
+            isinstance(v, str) and "\x00" in v for v in data.values()
+        ):
+            raise ValueError("Los textos no pueden contener el carácter NUL")
+        return data
+
 
 class AtLeastOneField(StrictModel):
     """Para PATCH: al menos un campo, y null solo en los campos que lo admiten."""
@@ -85,7 +95,20 @@ class SkillOut(BaseModel):
 Title = Annotated[str, Field(min_length=1, max_length=TITLE_MAX)]
 Company = Annotated[str, Field(max_length=COMPANY_MAX)]
 Description = Annotated[str, Field(max_length=DESCRIPTION_MAX)]
-Url = Annotated[HttpUrl, UrlConstraints(max_length=URL_MAX, allowed_schemes=["http", "https"])]
+
+
+def _stored_length_within_limit(url: HttpUrl) -> HttpUrl:
+    """HttpUrl normaliza (codifica acentos y espacios, añade "/"): se mide lo que se guarda."""
+    if len(str(url)) > URL_MAX:
+        raise ValueError(f"La URL no puede superar {URL_MAX} caracteres")
+    return url
+
+
+Url = Annotated[
+    HttpUrl,
+    UrlConstraints(allowed_schemes=["http", "https"]),
+    AfterValidator(_stored_length_within_limit),
+]
 
 
 class OfferCreate(StrictModel):

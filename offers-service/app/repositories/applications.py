@@ -3,7 +3,6 @@
 import sqlite3
 from typing import Protocol
 
-from app.core.applications import Status
 from app.repositories.records import ApplicationRecord, HistoryRecord
 
 
@@ -13,7 +12,6 @@ class ApplicationRepository(Protocol):
     def update(self, record: ApplicationRecord) -> None: ...
     def add_history(self, record: HistoryRecord) -> None: ...
     def history(self, application_id: str) -> list[HistoryRecord]: ...
-    def status_by_offer(self) -> dict[str, Status]: ...
 
 
 def _to_application(row: sqlite3.Row) -> ApplicationRecord:
@@ -79,7 +77,3 @@ class SqliteApplicationRepository:
             )
             for row in rows
         ]
-
-    def status_by_offer(self) -> dict[str, Status]:
-        rows = self.conn.execute("SELECT offer_id, status FROM applications").fetchall()
-        return {row["offer_id"]: row["status"] for row in rows}

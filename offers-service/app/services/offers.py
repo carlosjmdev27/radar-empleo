@@ -57,8 +57,7 @@ class OfferService:
         self.now = now
 
     def list(self) -> list[OfferSummary]:
-        statuses = self.applications.status_by_offer()
-        return [OfferSummary(offer, statuses[offer.id]) for offer in self.offers.list()]
+        return [OfferSummary(offer, status) for offer, status in self.offers.list_with_status()]
 
     def get(self, offer_id: str) -> OfferDetail:
         offer = self.get_offer(offer_id)

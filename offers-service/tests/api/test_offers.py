@@ -113,3 +113,42 @@ def test_create_is_atomic(client: TestClient, monkeypatch: pytest.MonkeyPatch) -
     assert r.status_code == 500
     monkeypatch.undo()
     assert client.get("/api/offers").json()["data"] == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://a.com/" + " a" * 240,
+        "http://a.com/" + "\u00e9" * 240,
+        "http://" + "a" * 489 + ".com",
+    ],
+)
+def test_url_limit_applies_to_stored_value(client: TestClient, url: str) -> None:
+    r = client.post("/api/offers", json={"title": "x", "url": url})
+    assert r.status_code == 400
+
+
+def test_stored_url_can_be_sent_again(client: TestClient) -> None:
+    offer = _create(client, url="http://a.com/" + "\u00e9" * 40)
+    r = client.patch(f"/api/offers/{offer['id']}", json={"url": offer["url"]})
+    assert r.status_code == 200
+    assert r.json()["data"]["url"] == offer["url"]
+
+
+@pytest.mark.parametrize("title", ["\u0000", "\u0000abc"])
+def test_nul_character_is_400(client: TestClient, title: str) -> None:
+    assert client.post("/api/offers", json={"title": title}).status_code == 400
+    offer = _create(client)
+    assert client.patch(f"/api/offers/{offer['id']}", json={"title": title}).status_code == 400
+
+
+def test_list_tolerates_offer_created_between_reads(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create(client)
+    # Simula que los estados se leyeron justo antes de que otra petición creara la oferta.
+    # raising=False: tras el arreglo el listado ya no usa una lectura separada de estados.
+    monkeypatch.setattr(
+        SqliteApplicationRepository, "status_by_offer", lambda *_: {}, raising=False
+    )
+    assert client.get("/api/offers").status_code == 200
