@@ -6,6 +6,7 @@ from collections.abc import Iterator
 
 from fastapi import Request
 
+from app.clients.ai import AiClient
 from app.clients.reminders import RemindersClient
 from app.db.connection import connect
 
@@ -27,3 +28,8 @@ def get_reminders(request: Request) -> RemindersClient:
 def get_sync_lock(request: Request) -> threading.RLock:
     lock: threading.RLock = request.app.state.sync_lock
     return lock
+
+
+def get_ai(request: Request) -> AiClient | None:
+    ai: AiClient | None = request.app.state.ai
+    return ai

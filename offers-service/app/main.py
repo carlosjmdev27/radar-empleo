@@ -8,6 +8,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import anthropic
 from fastapi import FastAPI
 
 from app.api.errors import register_error_handlers
@@ -21,19 +22,26 @@ from app.api.routes import (
     skills,
     stats,
 )
+from app.clients.ai import AiClient, AnthropicAiClient
 from app.clients.reminders import HttpRemindersClient, RemindersClient
 from app.config import Settings, load_settings
 from app.db.connection import connect
 from app.db.migrations import migrate
-from app.limits import MAX_BODY_BYTES
+from app.limits import AI_TIMEOUT_SECONDS, MAX_BODY_BYTES
 
 logger = logging.getLogger(__name__)
 
 
 def create_app(
-    settings: Settings | None = None, *, reminders: RemindersClient | None = None
+    settings: Settings | None = None,
+    *,
+    reminders: RemindersClient | None = None,
+    ai: AiClient | None = None,
 ) -> FastAPI:
-    """Los tests pasan un cliente de recordatorios falso; en producción se crea el HTTP."""
+    """Los tests pasan clientes falsos; en producción se crean los reales.
+
+    La IA solo se crea con AI_ENABLED=true (por defecto false: la app cuesta 0).
+    """
     settings = settings or load_settings(os.environ)
     _prepare_database(settings)
     own_client = None
@@ -55,6 +63,7 @@ def create_app(
     app.state.settings = settings
     app.state.reminders = client
     app.state.sync_lock = sync_lock
+    app.state.ai = ai if ai is not None else _build_ai(settings)
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(skills.router)
@@ -67,6 +76,15 @@ def create_app(
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
     app.add_middleware(SecurityHeadersMiddleware)
     return app
+
+
+def _build_ai(settings: Settings) -> AiClient | None:
+    if not settings.ai_enabled:
+        return None
+    # La credencial la toma el SDK del entorno (ANTHROPIC_API_KEY) o del login de `ant`.
+    # Un solo reintento: con 60 s de límite, los 2 por defecto harían esperar ~3 min a las reglas.
+    client = anthropic.Anthropic(timeout=AI_TIMEOUT_SECONDS, max_retries=1)
+    return AnthropicAiClient(settings.ai_model, client)
 
 
 def _prepare_database(settings: Settings) -> None:
