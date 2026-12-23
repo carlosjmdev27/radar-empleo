@@ -7,6 +7,7 @@ from app.core.applications import Status
 from app.core.types import RequirementKind
 
 RequirementSource = Literal["rules", "ai", "manual"]
+ReminderSync = Literal["none", "pending", "synced"]
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,7 @@ class ApplicationRecord:
     offer_id: str
     status: Status
     interview_at: str | None
-    reminder_sync: str
+    reminder_sync: ReminderSync
 
 
 @dataclass(frozen=True)

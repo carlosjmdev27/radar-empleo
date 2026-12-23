@@ -19,7 +19,7 @@ from app.core.applications import Status
 from app.core.normalize import normalize_skill
 from app.core.types import RequirementKind
 from app.limits import COMPANY_MAX, DESCRIPTION_MAX, SKILL_NAME_MAX, TITLE_MAX, URL_MAX
-from app.repositories.records import RequirementRecord, RequirementSource
+from app.repositories.records import ReminderSync, RequirementRecord, RequirementSource
 
 
 def _valid_once_normalized(name: str) -> str:
@@ -147,6 +147,8 @@ class HistoryOut(BaseModel):
 class ApplicationOut(BaseModel):
     status: Status
     interview_at: str | None
+    # none: aún sin recordatorios; pending: falta sincronizar; synced: al día.
+    reminder_sync: ReminderSync
     history: list[HistoryOut]
 
 

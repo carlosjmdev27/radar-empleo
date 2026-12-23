@@ -23,15 +23,18 @@ class FakeRemindersClient:
 
     fail: bool = False
     calls: list[tuple[str, ...]] = field(default_factory=list)
+    attempts: int = 0
 
     def put_reminder(
         self, application_id: str, type: ReminderType, title: str, due_at: datetime
     ) -> None:
+        self.attempts += 1
         if self.fail:
             raise RemindersUnavailable("simulado")
         self.calls.append(("put", application_id, type, title, due_at.isoformat()))
 
     def delete_reminders(self, application_id: str) -> None:
+        self.attempts += 1
         if self.fail:
             raise RemindersUnavailable("simulado")
         self.calls.append(("delete", application_id))
@@ -47,8 +50,14 @@ def settings(tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def client(settings: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(settings), raise_server_exceptions=False) as test_client:
+def fake_reminders() -> FakeRemindersClient:
+    return FakeRemindersClient()
+
+
+@pytest.fixture
+def client(settings: Settings, fake_reminders: FakeRemindersClient) -> Iterator[TestClient]:
+    app = create_app(settings, reminders=fake_reminders)
+    with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
 
 

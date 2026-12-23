@@ -1,11 +1,13 @@
 """Casos de uso de las ofertas."""
 
 import sqlite3
+import threading
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from app.clients.reminders import RemindersClient, RemindersUnavailable
 from app.core.applications import Status
 from app.core.fit import FitResult, compute_fit
 from app.core.types import Requirement
@@ -20,7 +22,7 @@ from app.repositories.records import (
 )
 from app.repositories.requirements import RequirementRepository
 from app.repositories.skills import SkillRepository
-from app.services.errors import NotFoundError
+from app.services.errors import NotFoundError, ServiceUnavailableError
 
 Clock = Callable[[], datetime]
 EDITABLE_FIELDS = frozenset({"title", "company", "url", "description"})
@@ -55,7 +57,11 @@ class OfferService:
         requirements: RequirementRepository,
         skills: SkillRepository,
         now: Clock,
+        reminders: RemindersClient,
+        sync_lock: threading.RLock,
     ) -> None:
+        self.reminders = reminders
+        self.sync_lock = sync_lock
         self.conn = conn
         self.offers = offers
         self.applications = applications
@@ -136,6 +142,23 @@ class OfferService:
         return offer
 
     def delete(self, offer_id: str) -> None:
+        """Primero los recordatorios: si no se pueden borrar, no se borra nada (sin huérfanos)."""
+        # Con el cerrojo: ninguna sincronización puede volver a poner recordatorios entre
+        # el borrado en reminders-service y el borrado de la oferta.
+        with self.sync_lock:
+            self._delete(offer_id)
+
+    def _delete(self, offer_id: str) -> None:
+        application = self.applications.get_by_offer(offer_id)
+        if self.offers.get(offer_id) is None or application is None:
+            raise offer_not_found()
+        try:
+            self.reminders.delete_reminders(application.id)
+        except RemindersUnavailable:
+            raise ServiceUnavailableError(
+                "REMINDERS_UNAVAILABLE",
+                "El servicio de recordatorios no responde; inténtalo en un momento",
+            ) from None
         if not self.offers.delete(offer_id):
             raise offer_not_found()
 
