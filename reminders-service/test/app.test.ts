@@ -87,6 +87,17 @@ describe("loadConfig", () => {
     expect(message).not.toMatch(/Invalid|expected/);
   });
 
+  it("trims the key like offers-service does", () => {
+    expect(loadConfig({ INTERNAL_API_KEY: `  ${TEST_KEY}  ` }).internalApiKey).toBe(TEST_KEY);
+  });
+
+  it.each([
+    ["non-ASCII", "clave-con-eñe-0123456789-abcdefghijk"],
+    ["inner newline", "clave-con\nsalto-0123456789-abcdefghijk"],
+  ])("rejects a %s key like offers-service does", (_name, key) => {
+    expect(() => loadConfig({ INTERNAL_API_KEY: key })).toThrow(ConfigError);
+  });
+
   it("defaults port and db path", () => {
     const config = loadConfig({ INTERNAL_API_KEY: TEST_KEY });
     expect(config).toEqual({

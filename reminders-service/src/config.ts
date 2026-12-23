@@ -25,8 +25,12 @@ const schema = z.object({
     .trim()
     .min(1, { error: "REMINDERS_DB_PATH no puede estar vacía" })
     .default("data/reminders.sqlite"),
+  // Misma regla que offers-service: se recortan los espacios y solo ASCII imprimible,
+  // para que una clave mal copiada no parezca una caída del servicio.
   INTERNAL_API_KEY: z
     .string({ error: "INTERNAL_API_KEY es obligatoria" })
+    .trim()
+    .regex(/^[\x20-\x7E]*$/, { error: "INTERNAL_API_KEY solo puede tener caracteres ASCII imprimibles" })
     .min(INTERNAL_KEY_MIN, { error: `INTERNAL_API_KEY debe tener al menos ${String(INTERNAL_KEY_MIN)} caracteres` })
     .refine((key) => key !== EXAMPLE_KEY, { error: "INTERNAL_API_KEY tiene el valor de ejemplo" }),
 });
