@@ -33,7 +33,8 @@ def spanish_message(error: Mapping[str, object]) -> str:
     ctx: Mapping[str, object] = raw_ctx if isinstance(raw_ctx, Mapping) else {}
     if kind in ("value_error", "assertion_error"):
         # Nuestros validadores ya escriben en español; Pydantic solo añade "Value error, ".
-        return str(error.get("msg", _FALLBACK)).split(", ", 1)[-1]
+        message = str(error.get("msg", _FALLBACK))
+        return message.removeprefix("Value error, ").removeprefix("Assertion failed, ")
     if kind == "string_too_short":
         return "No puede estar vacío" if ctx.get("min_length") == 1 else _FALLBACK
     if kind == "string_too_long":

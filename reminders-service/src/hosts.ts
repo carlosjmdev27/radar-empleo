@@ -11,7 +11,10 @@ function hostname(host: string): string {
 /** La propia máquina o un nombre sin puntos (solo existe en una red local como la de Docker Compose). */
 export function isLocalHost(host: string): boolean {
   const name = hostname(host);
-  return LOOPBACK.has(name) || (name !== "" && !name.includes(".") && !name.includes(":"));
+  if (LOOPBACK.has(name)) return true;
+  // "134744072" o "0x08080808" son IPs escritas sin puntos (8.8.8.8), no nombres de Docker.
+  const numeric = /^\d+$/.test(name) || name.startsWith("0x");
+  return name !== "" && !numeric && !name.includes(".") && !name.includes(":");
 }
 
 /** Frena el DNS rebinding: una web externa que resuelve su dominio a 127.0.0.1. Misma regla que offers-service. */

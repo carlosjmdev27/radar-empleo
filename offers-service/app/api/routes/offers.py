@@ -111,11 +111,12 @@ def update_offer(
     changes = body.model_dump(exclude_unset=True)
     if changes.get("url") is not None:
         changes["url"] = str(body.url)
-    offer = service.update(str(offer_id), changes)
-    # Después del COMMIT, como al cambiar de estado: si reminders-service no responde,
-    # la edición queda guardada y la candidatura, pendiente de sincronizar.
-    build_sync_service(conn, reminders, sync_lock).retry_pending()
-    return ok(OfferOut(**asdict(offer)))
+    edit = service.update(str(offer_id), changes)
+    if edit.resync is not None:
+        # Después del COMMIT, como al cambiar de estado: si reminders-service no responde,
+        # la edición queda guardada y la candidatura, pendiente de sincronizar.
+        build_sync_service(conn, reminders, sync_lock).sync(edit.resync)
+    return ok(OfferOut(**asdict(edit.offer)))
 
 
 @router.delete("/{offer_id}", status_code=204)

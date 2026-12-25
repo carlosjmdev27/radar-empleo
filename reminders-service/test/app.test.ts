@@ -37,7 +37,7 @@ describe("app skeleton", () => {
     expect(r.status).toBe(200);
   });
 
-  it.each(["evil.example.com", "10.0.0.5:8001"])("rejects non-local host %s (DNS rebinding)", async (host) => {
+  it.each(["evil.example.com", "10.0.0.5:8001", "134744072", "0x08080808:8001"])("rejects non-local host %s (DNS rebinding)", async (host) => {
     const r = await request(app()).get("/api/health").set("Host", host);
     expect(r.status).toBe(400);
     expect((r.body as ErrorBody).error.code).toBe("INVALID_HOST");

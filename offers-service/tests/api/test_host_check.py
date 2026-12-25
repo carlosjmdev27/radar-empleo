@@ -33,3 +33,9 @@ def test_other_hosts_are_rejected(client: TestClient, host: str) -> None:
 def test_is_local_host_ignores_case_and_port() -> None:
     assert is_local_host("LOCALHOST:8000")
     assert not is_local_host("127.0.0.1.evil.com")
+
+
+@pytest.mark.parametrize("host", ["134744072", "0x08080808", "134744072:8000"])
+def test_numeric_ip_without_dots_is_not_local(host: str) -> None:
+    # 134744072 es 8.8.8.8 escrito como un solo número: no es un nombre de Docker.
+    assert not is_local_host(host)

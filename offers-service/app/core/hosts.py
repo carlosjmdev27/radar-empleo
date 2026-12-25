@@ -17,4 +17,6 @@ def is_local_host(host: str) -> bool:
     name = _hostname(host)
     if name in _LOOPBACK:
         return True
-    return name != "" and "." not in name and ":" not in name
+    # "134744072" o "0x08080808" son IPs escritas sin puntos (8.8.8.8), no nombres de Docker.
+    numeric = name.isdigit() or name.startswith("0x")
+    return name != "" and not numeric and "." not in name and ":" not in name

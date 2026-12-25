@@ -48,6 +48,13 @@ class OfferDetail:
     questions: list[QuestionRecord]
 
 
+@dataclass(frozen=True)
+class OfferEdit:
+    offer: OfferRecord
+    # Candidatura cuyos recordatorios hay que rehacer (cambió el título o la empresa).
+    resync: str | None
+
+
 def offer_not_found() -> NotFoundError:
     return NotFoundError("OFFER_NOT_FOUND", "La oferta no existe")
 
@@ -142,14 +149,14 @@ class OfferService:
             )
         return offer
 
-    def update(self, offer_id: str, changes: Mapping[str, str | None]) -> OfferRecord:
+    def update(self, offer_id: str, changes: Mapping[str, str | None]) -> OfferEdit:
         unknown = set(changes) - EDITABLE_FIELDS
         if unknown:
             raise ValueError(f"Campos no editables: {sorted(unknown)}")
         with transaction(self.conn):
             return self._update(offer_id, changes)
 
-    def _update(self, offer_id: str, changes: Mapping[str, str | None]) -> OfferRecord:
+    def _update(self, offer_id: str, changes: Mapping[str, str | None]) -> OfferEdit:
         current = self.get_offer(offer_id)
         offer = replace(
             current,
@@ -165,7 +172,8 @@ class OfferService:
         renamed = (offer.title, offer.company) != (current.title, current.company)
         if renamed and application is not None and application.reminder_sync != "none":
             self.applications.set_sync(application.id, "pending")
-        return offer
+            return OfferEdit(offer, resync=application.id)
+        return OfferEdit(offer, resync=None)
 
     def delete(self, offer_id: str) -> None:
         """Primero los recordatorios: si no se pueden borrar, no se borra nada (sin huérfanos)."""
@@ -187,7 +195,7 @@ class OfferService:
             # Los recordatorios ya se borraron: se marca pendiente para que el reintento los
             # vuelva a poner. Si la base sigue fallando, se queda como estaba.
             with contextlib.suppress(sqlite3.Error):
-                self.applications.update(replace(application, reminder_sync="pending"))
+                self.applications.set_sync(application.id, "pending")
             raise
         if not deleted:
             raise offer_not_found()

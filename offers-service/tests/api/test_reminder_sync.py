@@ -427,3 +427,65 @@ def test_editing_title_with_reminders_down_leaves_sync_pending(
     assert client.patch(f"/api/offers/{offer_id}", json={"title": "Otro"}).status_code == 200
     detail = client.get(f"/api/offers/{offer_id}").json()["data"]
     assert detail["application"]["reminder_sync"] == "pending"
+
+
+def test_patch_only_syncs_its_own_application(
+    client: TestClient, fake_reminders: FakeRemindersClient
+) -> None:
+    # Otra oferta queda pendiente con el servicio caído: editar esta no debe esperar por ella.
+    other = _offer(client, "Otra")
+    fake_reminders.fail = True
+    _change(client, other, "sent")
+    offer_id = _offer(client, "Backend")
+    fake_reminders.attempts = 0
+    client.patch(f"/api/offers/{offer_id}", json={"title": "Frontend"})
+    assert fake_reminders.attempts == 0  # nunca cambió de estado: no tiene recordatorios
+    fake_reminders.fail = False
+    _change(client, offer_id, "sent")
+    fake_reminders.fail = True
+    fake_reminders.attempts = 0
+    client.patch(f"/api/offers/{offer_id}", json={"description": "otra"})
+    assert fake_reminders.attempts == 0  # sin cambio de título ni empresa
+    client.patch(f"/api/offers/{offer_id}", json={"title": "Fullstack"})
+    assert fake_reminders.attempts == 1  # solo su candidatura, y para en el primer fallo
+
+
+class RenamerDuringPut(FakeRemindersClient):
+    """Renombra la oferta mientras se sincroniza, como un PATCH que llega a la vez."""
+
+    def __init__(self, db_path: str) -> None:
+        super().__init__()
+        self.db_path = db_path
+        self.renamed = False
+
+    def put_reminder(self, application_id: str, *args: Any) -> None:
+        if not self.renamed:
+            self.renamed = True
+            other = sqlite3.connect(self.db_path)
+            other.execute("UPDATE offers SET title = 'Renombrada'")
+            other.commit()
+            other.close()
+        super().put_reminder(application_id, *args)
+
+
+def test_sync_is_not_marked_synced_if_offer_was_renamed_meanwhile(settings: Settings) -> None:
+    probe = RenamerDuringPut(str(settings.db_path))
+    with TestClient(create_app(settings, reminders=probe)) as client:
+        offer_id = _offer(client)
+        response = _change(client, offer_id, "sent")
+    assert response["reminder_sync"] == "pending"
+
+
+def test_retry_continues_after_an_application_that_changed_meanwhile(
+    settings: Settings, fake_reminders: FakeRemindersClient
+) -> None:
+    with TestClient(create_app(settings, reminders=fake_reminders)) as client:
+        fake_reminders.fail = True
+        first, second = _offer(client, "A"), _offer(client, "B")
+        _change(client, first, "sent")
+        _change(client, second, "sent")
+    probe = RenamerDuringPut(str(settings.db_path))
+    with TestClient(create_app(settings, reminders=probe)) as client:
+        # Al arrancar se reintenta: la primera cambia a mitad, pero la segunda se intenta igual.
+        detail = client.get(f"/api/offers/{second}").json()["data"]
+    assert detail["application"]["reminder_sync"] == "synced"
