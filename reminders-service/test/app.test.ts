@@ -124,9 +124,22 @@ describe("loadConfig", () => {
     const config = loadConfig({ INTERNAL_API_KEY: TEST_KEY });
     expect(config).toEqual({
       port: 8001,
+      host: "127.0.0.1",
       dbPath: "data/reminders.sqlite",
       internalApiKey: TEST_KEY,
     });
+  });
+
+  it("accepts REMINDERS_HOST=0.0.0.0 for Docker (port not published)", () => {
+    expect(loadConfig({ INTERNAL_API_KEY: TEST_KEY, REMINDERS_HOST: " 0.0.0.0 " }).host).toBe("0.0.0.0");
+  });
+
+  it("rejects any other REMINDERS_HOST", () => {
+    for (const host of ["192.168.1.10", "example.com", ""]) {
+      expect(() => loadConfig({ INTERNAL_API_KEY: TEST_KEY, REMINDERS_HOST: host })).toThrow(
+        /REMINDERS_HOST debe ser 127\.0\.0\.1 o 0\.0\.0\.0/,
+      );
+    }
   });
 
   it("does not leak the key in the error message", () => {

@@ -1,0 +1,67 @@
+# Arranque: copia .env.example a .env, pon una clave larga y aleatoria y ejecuta
+#   docker compose up -d --build
+# La app queda en http://127.0.0.1:8080 (o el WEB_PORT de .env), solo en este ordenador.
+name: radar-empleo
+
+services:
+  offers-service:
+    build: ./offers-service
+    environment:
+      OFFERS_DB_PATH: /app/data/offers.sqlite
+      REMINDERS_URL: http://reminders-service:8001
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Define INTERNAL_API_KEY en .env}
+      # Coste 0: la IA (de pago) siempre apagada.
+      AI_ENABLED: "false"
+    volumes:
+      - offers-data:/app/data
+    depends_on:
+      reminders-service:
+        condition: service_healthy
+    healthcheck:
+      # Sin curl en la imagen: Python ya está.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  reminders-service:
+    build: ./reminders-service
+    # Node como PID 1 no atiende SIGTERM: init lo reenvía y "docker compose stop" no espera 10 s.
+    init: true
+    environment:
+      # 0.0.0.0 solo es visible dentro de la red de Compose: este puerto no se publica.
+      REMINDERS_HOST: 0.0.0.0
+      REMINDERS_DB_PATH: /app/data/reminders.sqlite
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Define INTERNAL_API_KEY en .env}
+    volumes:
+      - reminders-data:/app/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    # El único puerto publicado, y solo en 127.0.0.1: desde la red no se ve.
+    # WEB_PORT en .env si el 8080 ya está ocupado por otro programa.
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    # restart: true: nginx resuelve los nombres al arrancar; si se recrea un servicio (nueva IP),
+    # Compose reinicia también la web para que no siga apuntando a la IP vieja.
+    depends_on:
+      offers-service:
+        condition: service_healthy
+        restart: true
+      reminders-service:
+        condition: service_healthy
+        restart: true
+    restart: unless-stopped
+
+volumes:
+  offers-data:
+  reminders-data:

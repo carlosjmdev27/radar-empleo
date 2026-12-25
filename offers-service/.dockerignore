@@ -1,0 +1,19 @@
+# Nada de secretos, datos ni dependencias locales en la imagen: se instalan dentro.
+# "**/" porque sin él solo se excluye lo que está en la raíz del contexto, no en subcarpetas.
+**/.env
+**/.env.*
+**/*.sqlite
+**/*.sqlite-*
+**/*.db
+**/data
+**/node_modules
+**/.venv
+**/dist
+**/coverage
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/*.md
+Dockerfile
+.dockerignore
