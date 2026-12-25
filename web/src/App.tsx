@@ -5,6 +5,7 @@ import { NewOfferPage } from "./pages/NewOfferPage";
 import { OfferDetailPage } from "./pages/OfferDetailPage";
 import { OffersPage } from "./pages/OffersPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { RemindersPage } from "./pages/RemindersPage";
 
 // La API está en la propia máquina: "always" evita que el navegador "sin wifi" deje todo en Cargando….
 const queryClient = new QueryClient({
@@ -47,7 +48,7 @@ export function App() {
             <Route path="perfil" element={<ProfilePage />} />
             <Route
               path="recordatorios"
-              element={<Section title="Recordatorios" text="Aquí verás tus recordatorios pendientes." />}
+              element={<RemindersPage />}
             />
             <Route
               path="estadisticas"
