@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Literal
 
 from app.clients.reminders import RemindersClient, RemindersUnavailable
-from app.core.reminders import DesiredReminder, ReminderType, desired_reminders
+from app.core.reminders import REMINDER_TYPES, DesiredReminder, ReminderType, desired_reminders
 from app.db.connection import transaction
 from app.limits import REMINDER_TITLE_MAX
 from app.repositories.applications import ApplicationRepository
@@ -80,7 +80,7 @@ class ReminderSyncService:
         self.now = now
 
     def sync(self, application_id: str) -> bool:
-        """Borra los recordatorios de la candidatura y pone los que tocan. True si quedó al día.
+        """Deja en reminders-service justo los recordatorios que tocan. True si quedó al día.
 
         El cerrojo (uno por proceso) impide que dos sincronizaciones, o una sincronización y el
         borrado de la oferta, mezclen sus llamadas a reminders-service.
@@ -109,11 +109,15 @@ class ReminderSyncService:
             application.status,
             datetime.fromisoformat(application.interview_at) if application.interview_at else None,
             datetime.fromisoformat(changed_at) if changed_at else self.now(),
-            self.now(),
         )
         try:
-            # Borrar y volver a poner: así un reintento nunca duplica ni deja uno viejo.
-            self.reminders.delete_reminders(application_id)
+            # Se quitan los tipos que ya no tocan y se ponen (crear o actualizar) los que sí.
+            # Sin "borrar todo": un recordatorio marcado como hecho sigue hecho si su fecha no
+            # cambia (p. ej. al renombrar la oferta). Las dos llamadas son idempotentes.
+            wanted = {reminder.type for reminder in desired}
+            for kind in REMINDER_TYPES:
+                if kind not in wanted:
+                    self.reminders.delete_reminder(application_id, kind)
             now = self.now()
             for reminder in desired:
                 self._put(application_id, reminder, offer.title, offer.company, now)

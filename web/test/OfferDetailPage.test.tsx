@@ -97,7 +97,7 @@ describe("Detalle de la oferta", () => {
     expect(put?.path).toBe("/api/offers/o1/application");
     const body = put?.body as { status: string; interview_at: string };
     expect(body.status).toBe("interview");
-    expect(body.interview_at).toMatch(/^2027-01-14T10:00:00[+-]\d{2}:\d{2}$/);
+    expect(new Date(body.interview_at).getTime()).toBe(new Date("2027-01-14T10:00").getTime());
   });
 
   it("una fecha pasada muestra el mensaje de la API junto al campo", async () => {
@@ -188,11 +188,13 @@ describe("Detalle de la oferta", () => {
     server(detail(), (call) => (call.method === "DELETE" ? { status: 204 } : undefined));
     const { client } = renderDetail();
     client.setQueryData(["offers"], []);
+    client.setQueryData(["stats"], {});
     await userEvent.click(await screen.findByRole("button", { name: "Borrar oferta" }));
     await userEvent.click(screen.getByRole("button", { name: "Sí, borrar" }));
     expect(await screen.findByText("Portada")).toBeDefined();
     expect(client.getQueryData(["offer", "o1"])).toBeUndefined();
     expect(client.getQueryState(["offers"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["stats"])?.isInvalidated).toBe(true);
   });
 
   it("si el reintento sigue sin conseguirlo, lo dice", async () => {
@@ -277,5 +279,13 @@ describe("Detalle de la oferta", () => {
     renderDetail();
     await userEvent.click(await screen.findByRole("button", { name: "Generar preguntas" }));
     expect(await screen.findByText("¿Qué es un índice?")).toBeDefined();
+  });
+
+  it("un cambio en la candidatura marca como caducadas las estadísticas", async () => {
+    server(detail());
+    const { client } = renderDetail();
+    client.setQueryData(["stats"], {});
+    await userEvent.click(await screen.findByRole("button", { name: "Marcar como enviada" }));
+    await waitFor(() => { expect(client.getQueryState(["stats"])?.isInvalidated).toBe(true); });
   });
 });

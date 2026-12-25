@@ -8,12 +8,14 @@ import { LEVEL_LABEL } from "../texts";
 const NAME_MAX = 50;
 const LEVELS: Level[] = [1, 2, 3];
 
-/** Tras cambiar el perfil cambia también el encaje de cada oferta. */
+/** Tras cambiar el perfil cambian el encaje de cada oferta (lista y detalle) y lo que te falta. */
 export function useInvalidateProfile() {
   const client = useQueryClient();
   return () => Promise.all([
     client.invalidateQueries({ queryKey: ["skills"] }),
     client.invalidateQueries({ queryKey: ["offers"] }),
+    client.invalidateQueries({ queryKey: ["offer"] }), // por prefijo: todos los detalles
+    client.invalidateQueries({ queryKey: ["stats"] }),
   ]);
 }
 

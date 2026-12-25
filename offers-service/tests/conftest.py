@@ -41,6 +41,12 @@ class FakeRemindersClient:
             raise RemindersUnavailable("simulado")
         self.calls.append(("delete", application_id))
 
+    def delete_reminder(self, application_id: str, type: ReminderType) -> None:
+        self.attempts += 1
+        if self.fail:
+            raise RemindersUnavailable("simulado")
+        self.calls.append(("delete_type", application_id, type))
+
 
 @dataclass
 class FakeAiClient:

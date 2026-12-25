@@ -53,6 +53,19 @@ def test_delete_reminders_sends_route_and_header() -> None:
     assert seen[0].headers["X-Internal-Key"] == TEST_INTERNAL_KEY
 
 
+def test_delete_reminder_sends_route_with_type() -> None:
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return httpx2.Response(200, json={"success": True, "data": {"deleted": 1}})
+
+    client_with(httpx2.MockTransport(handler)).delete_reminder(APP_ID, "interview")
+    assert seen[0].method == "DELETE"
+    assert str(seen[0].url) == f"{BASE}/internal/applications/{APP_ID}/reminders/interview"
+    assert seen[0].headers["X-Internal-Key"] == TEST_INTERNAL_KEY
+
+
 def _status(code: int) -> httpx2.MockTransport:
     return httpx2.MockTransport(lambda _request: httpx2.Response(code, json={"success": False}))
 

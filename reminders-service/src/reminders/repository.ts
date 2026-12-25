@@ -26,6 +26,7 @@ export interface ReminderRepository {
   setDone(id: string, done: boolean): Reminder | undefined;
   upsert(input: UpsertInput): Reminder;
   deleteByApplication(applicationId: string): number;
+  deleteOne(applicationId: string, type: ReminderType): number;
 }
 
 interface ReminderRow {
@@ -67,7 +68,8 @@ export class SqliteReminderRepository implements ReminderRepository {
   }
 
   /**
-   * Crea o actualiza el recordatorio de ese tipo para esa candidatura; conserva el id y lo reabre.
+   * Crea o actualiza el recordatorio de ese tipo para esa candidatura; conserva el id.
+   * Si la fecha no cambia (p. ej. solo se renombró la oferta) conserva "hecho"; si cambia, lo reabre.
    * due_at se guarda siempre en UTC con el mismo formato, para que ordenar el texto sea ordenar en el tiempo.
    */
   upsert(input: UpsertInput): Reminder {
@@ -75,7 +77,8 @@ export class SqliteReminderRepository implements ReminderRepository {
       .prepare<[string, string, string, string, string], ReminderRow>(
         `INSERT INTO reminders (id, application_id, type, title, due_at) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (application_id, type)
-         DO UPDATE SET title = excluded.title, due_at = excluded.due_at, done = 0
+         DO UPDATE SET title = excluded.title, due_at = excluded.due_at,
+                       done = CASE WHEN reminders.due_at = excluded.due_at THEN reminders.done ELSE 0 END
          RETURNING ${COLUMNS}`,
       )
       .get(randomUUID(), input.applicationId, input.type, input.title, new Date(input.dueAt).toISOString());
@@ -85,5 +88,11 @@ export class SqliteReminderRepository implements ReminderRepository {
 
   deleteByApplication(applicationId: string): number {
     return this.db.prepare("DELETE FROM reminders WHERE application_id = ?").run(applicationId).changes;
+  }
+
+  deleteOne(applicationId: string, type: ReminderType): number {
+    return this.db
+      .prepare("DELETE FROM reminders WHERE application_id = ? AND type = ?")
+      .run(applicationId, type).changes;
   }
 }

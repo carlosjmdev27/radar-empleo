@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.api.routes import reminder_sync as reminder_sync_routes
 from app.clients.reminders import RemindersUnavailable
 from app.config import Settings
+from app.core.reminders import ReminderType
 from app.main import create_app
 from tests.conftest import FakeRemindersClient
 
@@ -35,7 +36,8 @@ def test_sent_creates_follow_up(client: TestClient, fake_reminders: FakeReminder
     data = _change(client, offer_id, "sent")
     changed_at = data["history"][-1]["changed_at"]
     app_calls = fake_reminders.calls
-    assert app_calls[0][0] == "delete"
+    # Ya no se borra todo: solo el tipo que no toca, y se pone el que sí.
+    assert app_calls[0] == ("delete_type", app_calls[0][1], "interview")
     assert app_calls[1][0] == "put"
     _, _, kind, title, due_at = app_calls[1]
     assert (kind, title) == ("follow_up", "Hacer seguimiento: Backend · Acme")
@@ -61,7 +63,7 @@ def test_interview_replaces_follow_up(
     interview = datetime.now(UTC) + timedelta(days=3)
     _change(client, offer_id, "interview", interview_at=interview.isoformat())
     last_two = fake_reminders.calls[-2:]
-    assert last_two[0][0] == "delete"
+    assert last_two[0] == ("delete_type", last_two[0][1], "follow_up")
     assert last_two[1][:4] == (
         "put",
         last_two[1][1],
@@ -76,7 +78,7 @@ def test_final_status_only_deletes(client: TestClient, fake_reminders: FakeRemin
     _change(client, offer_id, "sent")
     fake_reminders.calls.clear()
     data = _change(client, offer_id, "rejected")
-    assert [call[0] for call in fake_reminders.calls] == ["delete"]
+    assert [call[0] for call in fake_reminders.calls] == ["delete_type", "delete_type"]
     assert data["reminder_sync"] == "synced"
 
 
@@ -102,7 +104,7 @@ def test_retry_endpoint_syncs_pending_without_duplicates(
     r = client.post("/api/reminder-sync")
     assert r.status_code == 200
     assert r.json() == {"success": True, "data": {"synced": 1, "failed": 0}}
-    assert [c[0] for c in fake_reminders.calls] == ["delete", "put"]
+    assert [c[0] for c in fake_reminders.calls] == ["delete_type", "put"]
     again = client.post("/api/reminder-sync").json()["data"]
     assert again == {"synced": 0, "failed": 0}
     detail = client.get(f"/api/offers/{offer_id}").json()["data"]
@@ -139,7 +141,7 @@ def test_partial_failure_delete_ok_put_fails_stays_pending_and_recovers(
     with TestClient(create_app(settings, reminders=broken)) as client:
         offer_id = _offer(client)
         assert _change(client, offer_id, "sent")["reminder_sync"] == "pending"
-    assert broken.calls == [("delete", broken.calls[0][1])]
+    assert broken.calls == [("delete_type", broken.calls[0][1], "interview")]
     healthy = FakeRemindersClient()
     with TestClient(create_app(settings, reminders=healthy)) as client:
         client.post("/api/reminder-sync")
@@ -220,7 +222,7 @@ class LockProbe(FakeRemindersClient):
         self.db_path = db_path
         self.could_write: list[bool] = []
 
-    def delete_reminders(self, application_id: str) -> None:
+    def delete_reminder(self, application_id: str, type: ReminderType) -> None:
         other = sqlite3.connect(self.db_path, timeout=0)
         try:
             other.execute("BEGIN IMMEDIATE")
@@ -230,7 +232,7 @@ class LockProbe(FakeRemindersClient):
             self.could_write.append(False)
         finally:
             other.close()
-        super().delete_reminders(application_id)
+        super().delete_reminder(application_id, type)
 
 
 def test_status_change_does_not_wait_for_sync_inside_transaction(settings: Settings) -> None:
@@ -318,6 +320,10 @@ class LockHeldProbe(FakeRemindersClient):
         self.held.append(self._is_held())
         super().delete_reminders(application_id)
 
+    def delete_reminder(self, application_id: str, type: ReminderType) -> None:
+        self.held.append(self._is_held())
+        super().delete_reminder(application_id, type)
+
 
 def test_sync_and_offer_delete_hold_the_sync_lock(settings: Settings) -> None:
     probe = LockHeldProbe()
@@ -340,7 +346,7 @@ def test_rescheduled_interview_moves_its_reminder(
     _change(client, offer_id, "interview", interview_at=first.isoformat())
     later = datetime.now(UTC) + timedelta(days=6)
     _change(client, offer_id, "interview", interview_at=later.isoformat())
-    assert fake_reminders.calls[-2][0] == "delete"
+    assert fake_reminders.calls[-2][0] == "delete_type"
     assert fake_reminders.calls[-1][2] == "interview"
     assert fake_reminders.calls[-1][4] == (later - timedelta(days=1)).isoformat()
 
@@ -354,7 +360,7 @@ def test_abandoned_interview_only_deletes(
     _change(client, offer_id, "interview", interview_at=when.isoformat())
     fake_reminders.calls.clear()
     _change(client, offer_id, "rejected")
-    assert [c[0] for c in fake_reminders.calls] == ["delete"]
+    assert [c[0] for c in fake_reminders.calls] == ["delete_type", "delete_type"]
 
 
 def test_interview_in_two_hours_is_due_now_and_does_not_say_tomorrow(
@@ -402,10 +408,30 @@ def test_editing_title_or_company_updates_reminder_titles(
     offer_id = _offer(client, "Backend", "Acme")
     _change(client, offer_id, "sent")
     client.patch(f"/api/offers/{offer_id}", json={"title": "Frontend", "company": "Globex"})
-    last_put = [c for c in fake_reminders.calls if c[0] == "put"][-1]
-    assert "Frontend" in last_put[3] and "Globex" in last_put[3]
+    puts = [c for c in fake_reminders.calls if c[0] == "put"]
+    assert "Frontend" in puts[-1][3] and "Globex" in puts[-1][3]
+    # Misma fecha que antes y sin borrar el de seguimiento: reminders-service conserva "hecho".
+    assert puts[-1][4] == puts[0][4]
+    assert ("delete", puts[0][1]) not in fake_reminders.calls
+    assert ("delete_type", puts[0][1], "follow_up") not in fake_reminders.calls
     detail = client.get(f"/api/offers/{offer_id}").json()["data"]
     assert detail["application"]["reminder_sync"] == "synced"
+
+
+def test_renaming_keeps_the_due_date_of_an_interview_within_24_hours(
+    client: TestClient, fake_reminders: FakeRemindersClient
+) -> None:
+    # El caso que obligó a calcular desde el cambio y no desde "ahora": la fecha no se mueve
+    # al renombrar, así reminders-service conserva "hecho".
+    offer_id = _offer(client)
+    _change(client, offer_id, "sent")
+    soon = datetime.now(UTC) + timedelta(hours=2)
+    _change(client, offer_id, "interview", interview_at=soon.isoformat())
+    client.patch(f"/api/offers/{offer_id}", json={"title": "Otro"})
+    interview_puts = [c for c in fake_reminders.calls if c[0] == "put" and c[2] == "interview"]
+    assert len(interview_puts) == 2
+    assert "Otro" in interview_puts[1][3]
+    assert interview_puts[1][4] == interview_puts[0][4]
 
 
 def test_editing_description_does_not_touch_reminders(

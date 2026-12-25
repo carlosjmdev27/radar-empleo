@@ -41,12 +41,19 @@ describe("PUT /internal/applications/:applicationId/reminders/:type", () => {
     expect((list.body as { data: unknown[] }).data).toHaveLength(1);
   });
 
-  it("PUT resets done to false", async () => {
+  it("PUT with the same due date keeps done (e.g. the offer was renamed)", async () => {
     const id = ((await put("follow_up", valid)).body as Body).data?.id ?? "";
     const patched = await request(app).patch(`/api/reminders/${id}`).send({ done: true });
     expect((patched.body as Body).data?.done).toBe(true);
-    const again = await put("follow_up", valid);
-    expect((again.body as Body).data?.done).toBe(false);
+    const renamed = await put("follow_up", { ...valid, title: "Otro título" });
+    expect((renamed.body as Body).data).toMatchObject({ title: "Otro título", done: true });
+  });
+
+  it("PUT with a new due date reopens it", async () => {
+    const id = ((await put("interview", valid)).body as Body).data?.id ?? "";
+    await request(app).patch(`/api/reminders/${id}`).send({ done: true });
+    const moved = await put("interview", { ...valid, due_at: "2027-01-20T09:00:00+01:00" });
+    expect((moved.body as Body).data?.done).toBe(false);
   });
 
   it("treats an uppercase application id as the same application", async () => {
@@ -102,6 +109,25 @@ describe("DELETE /internal/applications/:applicationId/reminders", () => {
     expect(second.body).toEqual({ success: true, data: { deleted: 0 } });
     const list = await request(app).get("/api/reminders");
     expect((list.body as { data: unknown[] }).data).toHaveLength(1);
+  });
+});
+
+describe("DELETE /internal/applications/:applicationId/reminders/:type", () => {
+  it("removes only that type and is idempotent", async () => {
+    await put("interview", valid);
+    await put("follow_up", valid);
+    const first = await request(app).delete(`${BASE}/follow_up`).set("X-Internal-Key", TEST_KEY);
+    expect(first.body).toEqual({ success: true, data: { deleted: 1 } });
+    const second = await request(app).delete(`${BASE}/follow_up`).set("X-Internal-Key", TEST_KEY);
+    expect(second.body).toEqual({ success: true, data: { deleted: 0 } });
+    const list = await request(app).get("/api/reminders");
+    expect((list.body as { data: { type: string }[] }).data.map((r) => r.type)).toEqual(["interview"]);
+  });
+
+  it("needs the key and a valid type", async () => {
+    expect((await request(app).delete(`${BASE}/follow_up`)).status).toBe(401);
+    const bad = await request(app).delete(`${BASE}/other`).set("X-Internal-Key", TEST_KEY);
+    expect(bad.status).toBe(400);
   });
 });
 

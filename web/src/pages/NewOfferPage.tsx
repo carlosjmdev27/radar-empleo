@@ -31,7 +31,11 @@ export function NewOfferPage() {
   // ya se fue a otra pantalla: así no se la saca de donde esté al terminar.
   const save = useMutation({
     mutationFn: createAndAnalyze,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["offers"] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["offers"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats"] }),
+      ]),
     onSettled: () => { sending.current = false; },
   });
 
