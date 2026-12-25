@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
+import { NewOfferPage } from "./pages/NewOfferPage";
+import { OffersPage } from "./pages/OffersPage";
 import { ProfilePage } from "./pages/ProfilePage";
 
 // La API está en la propia máquina: "always" evita que el navegador "sin wifi" deje todo en Cargando….
@@ -38,7 +40,12 @@ export function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            <Route index element={<Section title="Ofertas" text="Aquí verás tus ofertas y su encaje." />} />
+            <Route index element={<OffersPage />} />
+            <Route path="ofertas/nueva" element={<NewOfferPage />} />
+            <Route
+              path="ofertas/:id"
+              element={<Section title="Detalle de la oferta" text="Aquí verás el encaje, los requisitos y tu candidatura." />}
+            />
             <Route path="perfil" element={<ProfilePage />} />
             <Route
               path="recordatorios"

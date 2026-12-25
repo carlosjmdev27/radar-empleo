@@ -18,6 +18,9 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // La caché de módulos en disco de Vitest 5 se queda obsoleta en Windows y hace fallar
+    // todos los archivos con "failed to find the current suite". Sin ella va igual de bien.
+    fsModuleCache: false,
     setupFiles: ["./test/setup.ts"],
   },
 });

@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { api, errorText } from "../api/client";
 import type { Skill } from "../api/types";
 import { QueryState } from "../components/QueryState";
-import { errorText, LevelSelect, SkillForm, useInvalidateProfile } from "../components/SkillForm";
+import { LevelSelect, SkillForm, useInvalidateProfile } from "../components/SkillForm";
 
 function SkillRow({ skill }: { skill: Skill }) {
   const invalidate = useInvalidateProfile();
