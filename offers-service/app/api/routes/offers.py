@@ -1,14 +1,14 @@
 import sqlite3
 import threading
 from dataclasses import asdict
-from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 
-from app.api.deps import get_conn, get_reminders, get_sync_lock
+from app.api.deps import get_conn, get_reminders, get_sync_lock, utc_now
 from app.api.errors import ok
+from app.api.routes.reminder_sync import build_sync_service
 from app.api.schemas import (
     ApplicationOut,
     FitOut,
@@ -30,10 +30,6 @@ from app.repositories.skills import SqliteSkillRepository
 from app.services.offers import OfferDetail, OfferService
 
 router = APIRouter(prefix="/api/offers", tags=["offers"])
-
-
-def utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 def get_service(
@@ -104,11 +100,23 @@ def get_offer(offer_id: UUID, service: Service) -> dict[str, object]:
 
 
 @router.patch("/{offer_id}")
-def update_offer(offer_id: UUID, body: OfferUpdate, service: Service) -> dict[str, object]:
+def update_offer(
+    offer_id: UUID,
+    body: OfferUpdate,
+    service: Service,
+    conn: Annotated[sqlite3.Connection, Depends(get_conn)],
+    reminders: Annotated[RemindersClient, Depends(get_reminders)],
+    sync_lock: Annotated[threading.RLock, Depends(get_sync_lock)],
+) -> dict[str, object]:
     changes = body.model_dump(exclude_unset=True)
     if changes.get("url") is not None:
         changes["url"] = str(body.url)
-    return ok(OfferOut(**asdict(service.update(str(offer_id), changes))))
+    edit = service.update(str(offer_id), changes)
+    if edit.resync is not None:
+        # Después del COMMIT, como al cambiar de estado: si reminders-service no responde,
+        # la edición queda guardada y la candidatura, pendiente de sincronizar.
+        build_sync_service(conn, reminders, sync_lock).sync(edit.resync)
+    return ok(OfferOut(**asdict(edit.offer)))
 
 
 @router.delete("/{offer_id}", status_code=204)

@@ -4,9 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.api.deps import get_conn, get_reminders, get_sync_lock
+from app.api.deps import get_conn, get_reminders, get_sync_lock, utc_now
 from app.api.errors import ok
-from app.api.routes.offers import utc_now
 from app.clients.reminders import RemindersClient
 from app.repositories.applications import SqliteApplicationRepository
 from app.repositories.offers import SqliteOfferRepository

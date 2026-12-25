@@ -63,10 +63,19 @@ describe("PUT /internal/applications/:applicationId/reminders/:type", () => {
     ["an empty title", { ...valid, title: "   " }],
     ["a title over 200 chars", { ...valid, title: "x".repeat(201) }],
     ["an extra field", { ...valid, done: true }],
+    // En UTC pasaría al año 10000: toISOString() daría "+010000-..." y rompería el orden.
+    ["a date past year 9999 in UTC", { ...valid, due_at: "9999-12-31T23:00:00-05:00" }],
+    ["a date before year 1 in UTC", { ...valid, due_at: "0000-01-01T00:00:00+01:00" }],
   ])("rejects %s with 400", async (_name, payload) => {
     const r = await put("interview", payload);
     expect(r.status).toBe(400);
     expect((r.body as Body).error?.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("an invalid date gives a single, clear error", async () => {
+    const r = await put("interview", { ...valid, due_at: "abc" });
+    const details = (r.body as { error: { details: unknown[] } }).error.details;
+    expect(details).toHaveLength(1);
   });
 
   it("unknown type is 400", async () => {

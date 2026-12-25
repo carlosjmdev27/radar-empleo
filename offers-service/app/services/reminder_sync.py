@@ -10,6 +10,7 @@ import sqlite3
 import threading
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 from app.clients.reminders import RemindersClient, RemindersUnavailable
 from app.core.reminders import DesiredReminder, ReminderType, desired_reminders
@@ -25,6 +26,11 @@ _TITLE_PREFIX: dict[ReminderType, str] = {
     "follow_up": "Hacer seguimiento",
     "interview": "Entrevista mañana",
 }
+
+
+# synced: al día; unavailable: el servicio no respondió; changed: la candidatura o la oferta
+# cambiaron mientras se sincronizaba (queda pendiente y la sincronización de ese cambio lo arregla).
+Outcome = Literal["synced", "unavailable", "changed"]
 
 
 @dataclass(frozen=True)
@@ -79,6 +85,9 @@ class ReminderSyncService:
         El cerrojo (uno por proceso) impide que dos sincronizaciones, o una sincronización y el
         borrado de la oferta, mezclen sus llamadas a reminders-service.
         """
+        return self._attempt(application_id) == "synced"
+
+    def _attempt(self, application_id: str) -> Outcome:
         with self.lock:
             try:
                 return self._sync(application_id)
@@ -86,16 +95,16 @@ class ReminderSyncService:
                 # El estado ya está guardado: cualquier fallo aquí deja la candidatura pendiente
                 # (se reintentará) en vez de devolver un 500 que invite a repetir el cambio.
                 logger.exception("Sincronización fallida de %s; queda pendiente", application_id)
-                return False
+                return "unavailable"
 
-    def _sync(self, application_id: str) -> bool:
+    def _sync(self, application_id: str) -> Outcome:
         # Estado, oferta y hora del último cambio se leen juntos, en una sola transacción corta.
         with transaction(self.conn):
             application = self.applications.get(application_id)
             offer = self.offers.get(application.offer_id) if application else None
             changed_at = self.applications.last_change(application_id)
         if application is None or offer is None:
-            return True
+            return "synced"
         desired = desired_reminders(
             application.status,
             datetime.fromisoformat(application.interview_at) if application.interview_at else None,
@@ -111,22 +120,30 @@ class ReminderSyncService:
         except RemindersUnavailable as exc:
             # El mensaje de la excepción nunca lleva la clave: es seguro registrarlo.
             logger.warning("Recordatorios pendientes de %s: %s", application_id, exc)
-            return False
+            return "unavailable"
         with transaction(self.conn):
-            # Solo se marca al día si nadie cambió el estado mientras hablábamos con el servicio.
-            if self.applications.last_change(application_id) == changed_at:
+            # Solo se marca al día si nadie cambió el estado, ni el título o la empresa (que van
+            # en el texto del recordatorio), mientras hablábamos con el servicio.
+            now_offer = self.offers.get(application.offer_id)
+            unchanged = self.applications.last_change(application_id) == changed_at and (
+                now_offer is not None
+                and (now_offer.title, now_offer.company) == (offer.title, offer.company)
+            )
+            if unchanged:
                 self.applications.set_sync(application_id, "synced")
-        return True
+        return "synced" if unchanged else "changed"
 
     def retry_pending(self) -> SyncSummary:
         """Reintenta las pendientes. Para en el primer fallo: si el servicio está caído,
-        no tiene sentido esperar 3 s por cada una."""
+        no tiene sentido esperar 3 s por cada una. `failed` = las que siguen pendientes."""
+        pending = self.applications.list_pending_sync()
         synced = 0
-        for application_id in self.applications.list_pending_sync():
-            if not self.sync(application_id):
-                return SyncSummary(synced=synced, failed=1)
-            synced += 1
-        return SyncSummary(synced=synced, failed=0)
+        for position, application_id in enumerate(pending):
+            outcome = self._attempt(application_id)
+            if outcome == "unavailable":
+                return SyncSummary(synced=synced, failed=len(pending) - position)
+            synced += outcome == "synced"
+        return SyncSummary(synced=synced, failed=len(pending) - synced)
 
     def _put(
         self,

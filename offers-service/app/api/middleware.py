@@ -5,6 +5,8 @@ import json
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.hosts import is_local_host
+
 BASE_SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
@@ -16,6 +18,7 @@ ALL_SECURITY_HEADERS = {**BASE_SECURITY_HEADERS, "content-security-policy": CSP_
 SECURITY_HEADERS = [(k.encode(), v.encode()) for k, v in BASE_SECURITY_HEADERS.items()]
 CSP_HEADER = (b"content-security-policy", CSP_VALUE.encode())
 TOO_LARGE_MESSAGE = "La petición es demasiado grande"
+INVALID_HOST_MESSAGE = "Este servicio solo acepta peticiones dirigidas a esta máquina"
 # La documentación interactiva carga scripts externos: no lleva CSP.
 CSP_EXEMPT_PATHS = {"/docs", "/openapi.json"}
 
@@ -38,6 +41,34 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class LocalHostOnlyMiddleware:
+    """Rechaza peticiones cuyo Host no es local: frena el DNS rebinding (una web externa que
+    resuelve su dominio a 127.0.0.1 para que el navegador hable con este servicio)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        host = dict(scope["headers"]).get(b"host", b"").decode("latin-1")
+        if is_local_host(host):
+            await self.app(scope, receive, send)
+            return
+        body = json.dumps(
+            {"success": False, "error": {"code": "INVALID_HOST", "message": INVALID_HOST_MESSAGE}}
+        ).encode()
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 400,
+                "headers": [(b"content-type", b"application/json"), *SECURITY_HEADERS, CSP_HEADER],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
 
 
 class PayloadTooLargeError(HTTPException):

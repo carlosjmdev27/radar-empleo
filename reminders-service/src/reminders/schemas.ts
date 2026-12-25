@@ -26,5 +26,16 @@ export const putReminderBody = z.strictObject({
     .trim()
     .min(1, { error: "No puede estar vacío" })
     .max(TITLE_MAX, { error: `Máximo ${String(TITLE_MAX)} caracteres` }),
-  due_at: z.iso.datetime({ offset: true, error: "Debe ser una fecha ISO 8601 con zona horaria" }),
+  due_at: z.iso
+    .datetime({ offset: true, error: "Debe ser una fecha ISO 8601 con zona horaria" })
+    // Se guarda en UTC: fuera de los años 1-9999, toISOString() da "+010000-..." o "-000001-..."
+    // y rompe el orden por texto.
+    .refine(
+      (value) => {
+        const year = new Date(value).getUTCFullYear();
+        // Una fecha mal escrita ya tiene su error de formato: aquí no se añade otro.
+        return Number.isNaN(year) || (year >= 1 && year <= 9999);
+      },
+      { error: "La fecha está fuera de rango" },
+    ),
 });

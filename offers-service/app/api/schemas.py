@@ -114,7 +114,10 @@ def _stored_length_within_limit(url: HttpUrl) -> HttpUrl:
 
 def _starts_like_http_url(value: object) -> object:
     # HttpUrl "repara" textos como "http:/a.com" o "a.com"; aquí se exige la forma completa.
-    if isinstance(value, str) and not re.match(r"(?i)https?://[^/\s]", value):
+    if not isinstance(value, str):
+        return value
+    value = value.strip()
+    if not re.match(r"(?i)https?://[^/\s]", value):
         raise ValueError("La URL debe empezar por http:// o https:// seguido del dominio")
     return value
 
@@ -235,9 +238,13 @@ class OfferSummaryOut(BaseModel):
     fit_score: int | None
 
 
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}T")
+
+
 def _iso_text_only(value: object) -> object:
     # Sin esto, un número (4102444800) se aceptaría como marca de tiempo Unix.
-    if value is not None and not isinstance(value, str):
+    # Ni números ni textos numéricos ("4102444800"): Pydantic los tomaría como marca Unix.
+    if value is not None and not (isinstance(value, str) and _ISO_DATE.match(value)):
         raise ValueError("La fecha debe ser un texto ISO 8601 con zona horaria")
     return value
 

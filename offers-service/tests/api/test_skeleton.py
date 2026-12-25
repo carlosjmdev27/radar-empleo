@@ -190,3 +190,31 @@ def test_load_settings_accepts_a_32_char_key_and_rejects_31() -> None:
 def test_load_settings_rejects_reminders_url_without_http_scheme(url: str) -> None:
     with pytest.raises(SystemExit, match="REMINDERS_URL"):
         load_settings({**VALID_ENV, "REMINDERS_URL": url})
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.com:8001",
+        "https://10.0.0.5:8001",
+        "http://reminders.evil.net",
+        "http://user@localhost:8001",
+    ],
+)
+def test_load_settings_rejects_remote_reminders_url(url: str) -> None:
+    # La clave interna viaja en cada llamada: solo puede ir a la propia máquina o a Docker.
+    with pytest.raises(SystemExit, match="REMINDERS_URL"):
+        load_settings({**VALID_ENV, "REMINDERS_URL": url})
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1:8001",
+        "http://localhost:8001",
+        "http://[::1]:8001",
+        "http://reminders-service:8001",
+    ],
+)
+def test_load_settings_accepts_local_or_docker_reminders_url(url: str) -> None:
+    assert load_settings({**VALID_ENV, "REMINDERS_URL": url}).reminders_url == url

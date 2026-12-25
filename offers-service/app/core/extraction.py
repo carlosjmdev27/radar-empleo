@@ -40,7 +40,10 @@ _TECHNOLOGY = re.compile(
 
 def _technologies(line: str) -> list[re.Match[str]]:
     matches = list(_TECHNOLOGY.finditer(line))
-    if len(matches) > 1:
+    clear = {
+        _ALIAS_TO_CANONICAL[m.group(1)] for m in matches if m.group(1) not in _AMBIGUOUS_ALIASES
+    }
+    if clear:
         return matches
     return [m for m in matches if m.group(1) not in _AMBIGUOUS_ALIASES]
 

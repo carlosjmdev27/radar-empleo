@@ -139,3 +139,7 @@ def test_new_section_heading_ends_desirable_block() -> None:
     text = "Se valora:\n- Docker\nTu día a día:\n- Programar en Python"
     kinds = {r.name: r.kind for r in extract_requirements(text)}
     assert kinds == {"docker": "desirable", "python": "required"}
+
+
+def test_repeated_express_alone_is_still_ambiguous() -> None:
+    assert extract_requirements("Envío express y recogida express") == []

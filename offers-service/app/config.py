@@ -2,8 +2,11 @@
 
 from collections.abc import Mapping
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.core.hosts import is_local_host
 
 DEFAULT_DB_PATH = "data/offers.sqlite"
 DEFAULT_REMINDERS_URL = "http://127.0.0.1:8001"
@@ -48,6 +51,10 @@ def _reminders_url(environ: Mapping[str, str]) -> str:
     url = _non_empty(environ, "REMINDERS_URL", DEFAULT_REMINDERS_URL)
     if not url.startswith(("http://", "https://")):
         raise SystemExit("REMINDERS_URL debe empezar por http:// o https://")
+    parts = urlsplit(url)
+    # La clave interna viaja en cada llamada: solo a la propia máquina o a Docker Compose.
+    if not is_local_host(parts.netloc) or parts.username is not None:
+        raise SystemExit("REMINDERS_URL debe apuntar a esta máquina o a un servicio de Docker")
     return url
 
 

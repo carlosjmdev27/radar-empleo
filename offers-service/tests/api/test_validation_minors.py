@@ -58,3 +58,14 @@ def test_custom_validation_message_loses_english_prefix(client: TestClient) -> N
 def test_unknown_validation_type_has_spanish_fallback(client: TestClient) -> None:
     r = client.post("/api/skills", json={"name": "Python", "level": 7})
     assert r.json()["error"]["details"][0]["message"] == "Debe ser uno de: 1, 2 o 3"
+
+
+def test_numeric_text_timestamp_is_rejected(client: TestClient, offer_id: str) -> None:
+    result = _to_interview_payload(client, offer_id, "4102444800")
+    assert result["status"] == 400
+
+
+def test_url_with_surrounding_spaces_is_trimmed(client: TestClient) -> None:
+    r = client.post("/api/offers", json={"title": "x", "url": "  https://a.com/  "})
+    assert r.status_code == 201
+    assert r.json()["data"]["url"] == "https://a.com/"
