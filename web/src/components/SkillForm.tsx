@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type SyntheticEvent, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorText } from "../api/client";
 import type { Level } from "../api/types";
-import { LEVEL_LABEL, UNKNOWN_ERROR_TEXT } from "../texts";
+import { LEVEL_LABEL } from "../texts";
 
 // Mismo límite que la API (SKILL_NAME_MAX en offers-service/app/limits.py).
 const NAME_MAX = 50;
@@ -16,8 +16,6 @@ export function useInvalidateProfile() {
     client.invalidateQueries({ queryKey: ["offers"] }),
   ]);
 }
-
-export const errorText = (error: unknown) => (error instanceof ApiError ? error.message : UNKNOWN_ERROR_TEXT);
 
 export function LevelSelect({ value, label, onChange, disabled }: {
   value: Level;
