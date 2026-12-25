@@ -19,11 +19,11 @@ describe("listenLocal", () => {
     const address = blocker.address();
     if (address === null || typeof address === "string") throw new Error("sin puerto");
 
-    await expect(listenLocal(express(), address.port)).rejects.toMatchObject({ code: "EADDRINUSE" });
+    await expect(listenLocal(express(), address.port, "127.0.0.1")).rejects.toMatchObject({ code: "EADDRINUSE" });
   });
 
   it("listens only on 127.0.0.1", async () => {
-    const server = await listenLocal(express(), 0);
+    const server = await listenLocal(express(), 0, "127.0.0.1");
     const address = server.address();
     server.close();
     expect(address).toMatchObject({ address: "127.0.0.1" });

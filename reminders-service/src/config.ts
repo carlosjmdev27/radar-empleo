@@ -4,9 +4,15 @@ import { INTERNAL_KEY_MIN } from "./limits.js";
 
 const PORT_ERROR = "REMINDERS_PORT debe ser un número entero entre 1 y 65535";
 const EXAMPLE_KEY = "cambia-esta-clave-por-una-larga-y-aleatoria";
+const HOST_ERROR = "REMINDERS_HOST debe ser 127.0.0.1 o 0.0.0.0";
+
+/** 127.0.0.1 en la máquina; 0.0.0.0 solo dentro de Docker, donde el puerto no se publica. */
+export const LISTEN_HOSTS = ["127.0.0.1", "0.0.0.0"] as const;
+export type ListenHost = (typeof LISTEN_HOSTS)[number];
 
 export interface Config {
   port: number;
+  host: ListenHost;
   dbPath: string;
   internalApiKey: string;
 }
@@ -20,6 +26,11 @@ const schema = z.object({
     .min(1, { error: PORT_ERROR })
     .max(65535, { error: PORT_ERROR })
     .default(8001),
+  REMINDERS_HOST: z
+    .string()
+    .trim()
+    .pipe(z.enum(LISTEN_HOSTS, { error: HOST_ERROR }))
+    .default("127.0.0.1"),
   REMINDERS_DB_PATH: z
     .string()
     .trim()
@@ -42,6 +53,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     const messages = result.error.issues.map((issue) => issue.message);
     throw new ConfigError(`Configuración no válida: ${messages.join("; ")}`);
   }
-  const { REMINDERS_PORT, REMINDERS_DB_PATH, INTERNAL_API_KEY } = result.data;
-  return { port: REMINDERS_PORT, dbPath: REMINDERS_DB_PATH, internalApiKey: INTERNAL_API_KEY };
+  const { REMINDERS_PORT, REMINDERS_HOST, REMINDERS_DB_PATH, INTERNAL_API_KEY } = result.data;
+  return { port: REMINDERS_PORT, host: REMINDERS_HOST, dbPath: REMINDERS_DB_PATH, internalApiKey: INTERNAL_API_KEY };
 }
