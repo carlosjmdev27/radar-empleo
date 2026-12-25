@@ -26,7 +26,12 @@ def normalize_skill(name: str) -> str:
     Cualquier espacio en blanco (también saltos de línea) cuenta como un espacio, y se quitan
     los caracteres de control e invisibles (categorías Unicode C*).
     """
-    spaced = _WHITESPACE.sub(" ", normalize_text(name))
-    visible = "".join(char for char in spaced if not unicodedata.category(char).startswith("C"))
-    cleaned = visible.strip()
+    # Primero se quitan los invisibles (sin tocar los espacios) y después se juntan los espacios:
+    # al revés, "node \u200b js" quedaría con dos espacios y no se reconocería.
+    visible = "".join(
+        char
+        for char in normalize_text(name)
+        if char.isspace() or not unicodedata.category(char).startswith("C")
+    )
+    cleaned = _WHITESPACE.sub(" ", visible).strip()
     return _ALIAS_TO_CANONICAL.get(cleaned, cleaned)

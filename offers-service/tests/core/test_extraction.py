@@ -111,3 +111,31 @@ def test_sentence_with_marker_does_not_affect_next_line() -> None:
         for r in extract_requirements("Es deseable inglés.\nTrabajarás con Python y Docker")
     }
     assert kinds == {"python": "required", "docker": "required"}
+
+
+def test_js_suffix_of_other_framework_is_not_javascript() -> None:
+    assert extract_requirements("Experiencia con Vue.js y Next.js") == []
+
+
+def test_plain_express_needs_another_technology_on_the_line() -> None:
+    assert extract_requirements("Envío express de material de oficina") == []
+    kinds = {r.name: r.kind for r in extract_requirements("Backend con Node y Express")}
+    assert kinds == {"node.js": "required", "express": "required"}
+
+
+def test_express_js_is_always_express() -> None:
+    assert extract_requirements("Experiencia con Express.js") == [
+        Requirement("express", "required")
+    ]
+
+
+def test_required_marker_after_desirable_one_wins_for_what_follows() -> None:
+    text = "Se valora Docker, aunque es imprescindible Python"
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert kinds == {"docker": "desirable", "python": "required"}
+
+
+def test_new_section_heading_ends_desirable_block() -> None:
+    text = "Se valora:\n- Docker\nTu día a día:\n- Programar en Python"
+    kinds = {r.name: r.kind for r in extract_requirements(text)}
+    assert kinds == {"docker": "desirable", "python": "required"}
