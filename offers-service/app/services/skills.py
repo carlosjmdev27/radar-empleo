@@ -5,13 +5,15 @@ import uuid
 from dataclasses import replace
 
 from app.core.normalize import normalize_skill
+from app.db.connection import transaction
 from app.repositories.records import SkillRecord
 from app.repositories.skills import SkillRepository
 from app.services.errors import BusinessRuleError, NotFoundError
 
 
 class SkillService:
-    def __init__(self, repo: SkillRepository) -> None:
+    def __init__(self, conn: sqlite3.Connection, repo: SkillRepository) -> None:
+        self.conn = conn
         self.repo = repo
 
     def list(self) -> list[SkillRecord]:
@@ -28,6 +30,11 @@ class SkillService:
         return record
 
     def update(self, skill_id: str, name: str | None, level: int | None) -> SkillRecord:
+        # Leer, comprobar el nombre y escribir sin que otra petición cambie nada en medio.
+        with transaction(self.conn):
+            return self._update(skill_id, name, level)
+
+    def _update(self, skill_id: str, name: str | None, level: int | None) -> SkillRecord:
         record = self._get(skill_id)
         if name is not None:
             normalized = normalize_skill(name)

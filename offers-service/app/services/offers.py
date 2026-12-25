@@ -1,5 +1,6 @@
 """Casos de uso de las ofertas."""
 
+import contextlib
 import sqlite3
 import threading
 import uuid
@@ -11,7 +12,7 @@ from app.clients.reminders import RemindersClient, RemindersUnavailable
 from app.core.applications import Status
 from app.core.fit import FitResult, compute_fit
 from app.core.types import Requirement
-from app.db.connection import transaction
+from app.db.connection import snapshot, transaction
 from app.repositories.applications import ApplicationRepository
 from app.repositories.offers import OfferRepository
 from app.repositories.questions import QuestionRepository
@@ -74,7 +75,8 @@ class OfferService:
         self.skills = skills
         self.now = now
 
-    def list(self) -> list[OfferSummary]:
+    # Va antes que list(): dentro de la clase, "list" taparía al tipo de la anotación.
+    def _summaries(self) -> list[OfferSummary]:
         # El encaje se calcula al consultar y no se guarda: así sigue al día si cambia el perfil.
         levels = self.skills.levels_by_name()
         requirements = self.requirements.list_all()
@@ -83,7 +85,16 @@ class OfferService:
             for offer, status in self.offers.list_with_status()
         ]
 
+    def list(self) -> list[OfferSummary]:
+        with snapshot(self.conn):
+            return self._summaries()
+
     def get(self, offer_id: str) -> OfferDetail:
+        # Todas las lecturas del detalle ven la misma versión de la base.
+        with snapshot(self.conn):
+            return self._get(offer_id)
+
+    def _get(self, offer_id: str) -> OfferDetail:
         offer = self.get_offer(offer_id)
         application = self.applications.get_by_offer(offer_id)
         if application is None:  # no debería ocurrir: se crean juntas
@@ -135,6 +146,10 @@ class OfferService:
         unknown = set(changes) - EDITABLE_FIELDS
         if unknown:
             raise ValueError(f"Campos no editables: {sorted(unknown)}")
+        with transaction(self.conn):
+            return self._update(offer_id, changes)
+
+    def _update(self, offer_id: str, changes: Mapping[str, str | None]) -> OfferRecord:
         current = self.get_offer(offer_id)
         offer = replace(
             current,
@@ -161,7 +176,15 @@ class OfferService:
         # 'none': nunca cambió de estado, así que no tiene recordatorios que borrar.
         if application.reminder_sync != "none":
             self._delete_reminders(application.id)
-        if not self.offers.delete(offer_id):
+        try:
+            deleted = self.offers.delete(offer_id)
+        except sqlite3.Error:
+            # Los recordatorios ya se borraron: se marca pendiente para que el reintento los
+            # vuelva a poner. Si la base sigue fallando, se queda como estaba.
+            with contextlib.suppress(sqlite3.Error):
+                self.applications.update(replace(application, reminder_sync="pending"))
+            raise
+        if not deleted:
             raise offer_not_found()
 
     def _delete_reminders(self, application_id: str) -> None:

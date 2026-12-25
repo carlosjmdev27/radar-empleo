@@ -23,10 +23,25 @@ def transaction(conn: sqlite3.Connection) -> Iterator[None]:
     """Todo o nada: COMMIT si el bloque termina bien, ROLLBACK si lanza una excepción."""
     # IMMEDIATE toma el bloqueo de escritura al empezar: si otra conexión está escribiendo,
     # se espera (busy_timeout) en vez de fallar a mitad con "database is locked".
-    conn.execute("BEGIN IMMEDIATE")
+    with _open(conn, "BEGIN IMMEDIATE"):
+        yield
+
+
+@contextmanager
+def snapshot(conn: sqlite3.Connection) -> Iterator[None]:
+    """Varias lecturas que ven la base en el mismo instante (sin bloquear a los que escriben)."""
+    with _open(conn, "BEGIN DEFERRED"):
+        yield
+
+
+@contextmanager
+def _open(conn: sqlite3.Connection, begin: str) -> Iterator[None]:
+    conn.execute(begin)
     try:
         yield
+        # Un COMMIT también puede fallar (p. ej. una clave foránea diferida): se deshace igual.
+        conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
         raise
-    conn.execute("COMMIT")

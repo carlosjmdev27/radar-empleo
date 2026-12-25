@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/skills", tags=["skills"])
 
 
 def get_service(conn: Annotated[sqlite3.Connection, Depends(get_conn)]) -> SkillService:
-    return SkillService(SqliteSkillRepository(conn))
+    return SkillService(conn, SqliteSkillRepository(conn))
 
 
 Service = Annotated[SkillService, Depends(get_service)]
