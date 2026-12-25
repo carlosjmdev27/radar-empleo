@@ -1,6 +1,14 @@
+import { join } from "node:path";
+
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+
+// Windows: si la carpeta actual llega con la unidad en minúscula ("d:\...", habitual en VS Code),
+// Vitest arranca sus workers desde esa ruta pero Vite resuelve `import "vitest"` a "D:\...".
+// Node las trata como dos módulos distintos y todos los tests fallan con "failed to find the
+// current suite". El alias (solo en los tests) hace que usen la misma copia que el worker.
+const vitestEntry = join(process.cwd(), "node_modules", "vitest", "dist", "index.js");
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -18,9 +26,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    // La caché de módulos en disco de Vitest 5 se queda obsoleta en Windows y hace fallar
-    // todos los archivos con "failed to find the current suite". Sin ella va igual de bien.
-    fsModuleCache: false,
+    alias: [{ find: /^vitest$/, replacement: vitestEntry }],
     setupFiles: ["./test/setup.ts"],
   },
 });
