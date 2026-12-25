@@ -1,5 +1,6 @@
 """Esquemas de entrada y salida de la API (validación en frontera con Pydantic)."""
 
+import re
 from datetime import UTC
 from typing import Annotated, ClassVar, Literal, Self
 
@@ -111,9 +112,24 @@ def _stored_length_within_limit(url: HttpUrl) -> HttpUrl:
     return url
 
 
+def _starts_like_http_url(value: object) -> object:
+    # HttpUrl "repara" textos como "http:/a.com" o "a.com"; aquí se exige la forma completa.
+    if isinstance(value, str) and not re.match(r"(?i)https?://[^/\s]", value):
+        raise ValueError("La URL debe empezar por http:// o https:// seguido del dominio")
+    return value
+
+
+def _without_credentials(url: HttpUrl) -> HttpUrl:
+    if url.username or url.password:
+        raise ValueError("La URL no puede llevar usuario ni contraseña")
+    return url
+
+
 Url = Annotated[
     HttpUrl,
     UrlConstraints(allowed_schemes=["http", "https"]),
+    BeforeValidator(_starts_like_http_url),
+    AfterValidator(_without_credentials),
     AfterValidator(_stored_length_within_limit),
 ]
 
@@ -219,10 +235,20 @@ class OfferSummaryOut(BaseModel):
     fit_score: int | None
 
 
+def _iso_text_only(value: object) -> object:
+    # Sin esto, un número (4102444800) se aceptaría como marca de tiempo Unix.
+    if value is not None and not isinstance(value, str):
+        raise ValueError("La fecha debe ser un texto ISO 8601 con zona horaria")
+    return value
+
+
+InterviewDate = Annotated[AwareDatetime, BeforeValidator(_iso_text_only)]
+
+
 class ApplicationUpdate(StrictModel):
     status: Status
     # AwareDatetime: una fecha sin zona horaria ("2099-01-14T10:00:00") se rechaza con 400.
-    interview_at: AwareDatetime | None = None
+    interview_at: InterviewDate | None = None
 
     @model_validator(mode="after")
     def _date_only_for_interview(self) -> Self:

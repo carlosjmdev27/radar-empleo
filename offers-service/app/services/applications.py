@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
-from app.core.applications import Status, is_transition_allowed
+from app.core.applications import STATUS_LABEL, Status, is_transition_allowed
 from app.db.connection import transaction
 from app.repositories.applications import ApplicationRepository
 from app.repositories.offers import OfferRepository
@@ -72,7 +72,10 @@ def _check_change(
     current: Status, new: Status, interview_at: datetime | None, now: datetime
 ) -> None:
     if not is_transition_allowed(current, new):
-        raise BusinessRuleError("INVALID_TRANSITION", f"No se puede pasar de '{current}' a '{new}'")
+        raise BusinessRuleError(
+            "INVALID_TRANSITION",
+            f"No se puede pasar de «{STATUS_LABEL[current]}» a «{STATUS_LABEL[new]}»",
+        )
     if new != "interview":
         return
     if interview_at is None:
