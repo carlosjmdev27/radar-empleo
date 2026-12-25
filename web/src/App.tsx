@@ -6,6 +6,7 @@ import { OfferDetailPage } from "./pages/OfferDetailPage";
 import { OffersPage } from "./pages/OffersPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { RemindersPage } from "./pages/RemindersPage";
+import { StatsPage } from "./pages/StatsPage";
 
 // La API está en la propia máquina: "always" evita que el navegador "sin wifi" deje todo en Cargando….
 const queryClient = new QueryClient({
@@ -14,16 +15,6 @@ const queryClient = new QueryClient({
     mutations: { networkMode: "always" },
   },
 });
-
-/** Las pantallas llegan en las tareas 2-6 del sprint 3; mientras, cada ruta dice qué mostrará. */
-function Section({ title, text }: { title: string; text: string }) {
-  return (
-    <section>
-      <h2 className="mb-2 text-xl font-semibold">{title}</h2>
-      <p className="text-slate-600">{text}</p>
-    </section>
-  );
-}
 
 function NotFound() {
   return (
@@ -52,7 +43,7 @@ export function App() {
             />
             <Route
               path="estadisticas"
-              element={<Section title="Estadísticas" text="Aquí verás qué requisitos te faltan más." />}
+              element={<StatsPage />}
             />
             <Route path="*" element={<NotFound />} />
           </Route>
