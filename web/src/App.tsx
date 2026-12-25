@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { NewOfferPage } from "./pages/NewOfferPage";
+import { OfferDetailPage } from "./pages/OfferDetailPage";
 import { OffersPage } from "./pages/OffersPage";
 import { ProfilePage } from "./pages/ProfilePage";
 
@@ -42,10 +43,7 @@ export function App() {
           <Route element={<Layout />}>
             <Route index element={<OffersPage />} />
             <Route path="ofertas/nueva" element={<NewOfferPage />} />
-            <Route
-              path="ofertas/:id"
-              element={<Section title="Detalle de la oferta" text="Aquí verás el encaje, los requisitos y tu candidatura." />}
-            />
+            <Route path="ofertas/:id" element={<OfferDetailPage />} />
             <Route path="perfil" element={<ProfilePage />} />
             <Route
               path="recordatorios"
