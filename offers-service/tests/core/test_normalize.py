@@ -36,3 +36,8 @@ def test_aliases_are_unique_across_catalog() -> None:
 @pytest.mark.parametrize(("raw", "canonical"), [("React JS", "react"), ("REST API", "rest")])
 def test_common_variants_cross_with_catalog(raw: str, canonical: str) -> None:
     assert normalize_skill(raw) == canonical
+
+
+def test_invisible_characters_removed_before_collapsing_spaces() -> None:
+    assert normalize_skill("node \u200b js") == "node.js"
+    assert normalize_skill("react\u200b\nnative") == "react native"
