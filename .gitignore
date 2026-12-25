@@ -20,8 +20,9 @@ dist/
 build/
 coverage/
 
-# Documentación local (regla 5.C.11)
+# Documentación local (regla 5.C.11). Excepción: el README público (decisión del usuario, 25 dic)
 *.md
+!/README.md
 
 # Espacio de trabajo de Claude
 .superpowers/
