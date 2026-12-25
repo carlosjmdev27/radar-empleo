@@ -12,7 +12,11 @@ import anthropic
 from fastapi import FastAPI
 
 from app.api.errors import register_error_handlers
-from app.api.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from app.api.middleware import (
+    BodySizeLimitMiddleware,
+    LocalHostOnlyMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.api.routes import (
     applications,
     health,
@@ -77,6 +81,8 @@ def create_app(
     # El último en añadirse es el más externo: las cabeceras cubren también el 413.
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
     app.add_middleware(SecurityHeadersMiddleware)
+    # El último añadido es el primero en ejecutarse: el Host se mira antes que nada.
+    app.add_middleware(LocalHostOnlyMiddleware)
     return app
 
 

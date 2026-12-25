@@ -3,12 +3,18 @@
 import sqlite3
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 
 from fastapi import Request
 
 from app.clients.ai import AiClient
 from app.clients.reminders import RemindersClient
 from app.db.connection import connect
+
+
+def utc_now() -> datetime:
+    """Reloj de los servicios; los tests lo sustituyen."""
+    return datetime.now(UTC)
 
 
 def get_conn(request: Request) -> Iterator[sqlite3.Connection]:

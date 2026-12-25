@@ -125,7 +125,8 @@ def test_retry_stops_at_first_failure(
         _change(client, _offer(client, title), "sent")
     fake_reminders.attempts = 0
     r = client.post("/api/reminder-sync")
-    assert r.json()["data"] == {"synced": 0, "failed": 1}
+    # "failed" cuenta todas las que siguen pendientes, aunque solo se intentó la primera.
+    assert r.json()["data"] == {"synced": 0, "failed": 3}
     assert fake_reminders.attempts == 1
 
 
@@ -247,9 +248,11 @@ def test_sync_is_not_marked_synced_if_status_changed_meanwhile(settings: Setting
     probe = StatusChangerDuringPut(str(settings.db_path))
     with TestClient(create_app(settings, reminders=probe)) as client:
         offer_id = _offer(client)
-        _change(client, offer_id, "sent")
+        response = _change(client, offer_id, "sent")
         detail = client.get(f"/api/offers/{offer_id}").json()["data"]
     assert detail["application"]["reminder_sync"] == "pending"
+    # La respuesta tampoco dice "synced": coincide con lo guardado.
+    assert response["reminder_sync"] == "pending"
 
 
 class LockHeldProbe(FakeRemindersClient):
@@ -360,3 +363,36 @@ def test_unexpected_sync_error_keeps_the_change_and_answers_pending(settings: Se
         assert r.status_code == 200
         assert r.json()["data"]["status"] == "sent"
         assert r.json()["data"]["reminder_sync"] == "pending"
+
+
+def test_editing_title_or_company_updates_reminder_titles(
+    client: TestClient, fake_reminders: FakeRemindersClient
+) -> None:
+    offer_id = _offer(client, "Backend", "Acme")
+    _change(client, offer_id, "sent")
+    client.patch(f"/api/offers/{offer_id}", json={"title": "Frontend", "company": "Globex"})
+    last_put = [c for c in fake_reminders.calls if c[0] == "put"][-1]
+    assert "Frontend" in last_put[3] and "Globex" in last_put[3]
+    detail = client.get(f"/api/offers/{offer_id}").json()["data"]
+    assert detail["application"]["reminder_sync"] == "synced"
+
+
+def test_editing_description_does_not_touch_reminders(
+    client: TestClient, fake_reminders: FakeRemindersClient
+) -> None:
+    offer_id = _offer(client)
+    _change(client, offer_id, "sent")
+    calls = len(fake_reminders.calls)
+    client.patch(f"/api/offers/{offer_id}", json={"description": "otra"})
+    assert len(fake_reminders.calls) == calls
+
+
+def test_editing_title_with_reminders_down_leaves_sync_pending(
+    client: TestClient, fake_reminders: FakeRemindersClient
+) -> None:
+    offer_id = _offer(client)
+    _change(client, offer_id, "sent")
+    fake_reminders.fail = True
+    assert client.patch(f"/api/offers/{offer_id}", json={"title": "Otro"}).status_code == 200
+    detail = client.get(f"/api/offers/{offer_id}").json()["data"]
+    assert detail["application"]["reminder_sync"] == "pending"

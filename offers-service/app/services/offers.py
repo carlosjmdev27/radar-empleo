@@ -160,6 +160,11 @@ class OfferService:
             updated_at=self.now().isoformat(),
         )
         self.offers.update(offer)
+        # El título de los recordatorios incluye título y empresa: si cambian, hay que rehacerlos.
+        application = self.applications.get_by_offer(offer_id)
+        renamed = (offer.title, offer.company) != (current.title, current.company)
+        if renamed and application is not None and application.reminder_sync != "none":
+            self.applications.set_sync(application.id, "pending")
         return offer
 
     def delete(self, offer_id: str) -> None:

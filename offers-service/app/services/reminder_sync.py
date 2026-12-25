@@ -113,18 +113,21 @@ class ReminderSyncService:
             logger.warning("Recordatorios pendientes de %s: %s", application_id, exc)
             return False
         with transaction(self.conn):
-            # Solo se marca al día si nadie cambió el estado mientras hablábamos con el servicio.
-            if self.applications.last_change(application_id) == changed_at:
+            # Solo se marca al día si nadie cambió el estado mientras hablábamos con el servicio;
+            # si cambió, queda pendiente y la sincronización de ese otro cambio lo arregla.
+            unchanged = self.applications.last_change(application_id) == changed_at
+            if unchanged:
                 self.applications.set_sync(application_id, "synced")
-        return True
+        return unchanged
 
     def retry_pending(self) -> SyncSummary:
         """Reintenta las pendientes. Para en el primer fallo: si el servicio está caído,
-        no tiene sentido esperar 3 s por cada una."""
+        no tiene sentido esperar 3 s por cada una. `failed` = las que siguen pendientes."""
+        pending = self.applications.list_pending_sync()
         synced = 0
-        for application_id in self.applications.list_pending_sync():
+        for application_id in pending:
             if not self.sync(application_id):
-                return SyncSummary(synced=synced, failed=1)
+                return SyncSummary(synced=synced, failed=len(pending) - synced)
             synced += 1
         return SyncSummary(synced=synced, failed=0)
 
