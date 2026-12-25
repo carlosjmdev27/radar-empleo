@@ -259,4 +259,23 @@ describe("Detalle de la oferta", () => {
     expect(document.activeElement).toBe(title);
     expect(calls.some((c) => c.method === "PATCH")).toBe(false);
   });
+
+  it("enseña las preguntas de entrevista de la oferta", async () => {
+    server(detail({ questions: [{ id: "q1", question: "¿Qué es un índice?", hint: null }] }));
+    renderDetail();
+    expect(await screen.findByRole("heading", { name: "Preguntas de entrevista" })).toBeDefined();
+    expect(screen.getByText("¿Qué es un índice?")).toBeDefined();
+  });
+
+  it("al generar preguntas, aparecen en el detalle", async () => {
+    let generated = false;
+    const withQuestion = detail({ questions: [{ id: "q1", question: "¿Qué es un índice?", hint: null }] });
+    fakeServer((call) => {
+      if (call.method === "POST" && call.path.endsWith("/questions")) { generated = true; return ok({ questions: withQuestion.questions }); }
+      return ok(generated ? withQuestion : detail());
+    });
+    renderDetail();
+    await userEvent.click(await screen.findByRole("button", { name: "Generar preguntas" }));
+    expect(await screen.findByText("¿Qué es un índice?")).toBeDefined();
+  });
 });

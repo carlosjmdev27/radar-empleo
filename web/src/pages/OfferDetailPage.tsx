@@ -6,6 +6,7 @@ import { ApplicationPanel } from "../components/ApplicationPanel";
 import { FitPanel } from "../components/FitPanel";
 import { OfferHeader } from "../components/OfferHeader";
 import { QueryState } from "../components/QueryState";
+import { QuestionsPanel } from "../components/QuestionsPanel";
 import { RequirementsEditor } from "../components/RequirementsEditor";
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -47,6 +48,9 @@ export function OfferDetailPage() {
             </Card>
             <Card title="Candidatura">
               <ApplicationPanel offerId={detail.id} application={detail.application} onChange={refresh} />
+            </Card>
+            <Card title="Preguntas de entrevista">
+              <QuestionsPanel offerId={detail.id} questions={detail.questions} onChange={refresh} />
             </Card>
           </>
         )}
