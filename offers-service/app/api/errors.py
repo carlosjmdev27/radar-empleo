@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.middleware import ALL_SECURITY_HEADERS
+from app.api.validation_messages import spanish_message
 from app.services.errors import AppError
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ async def _validation_error(_: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):
         raise exc
     details = [
-        {"field": ".".join(str(part) for part in err["loc"]), "message": err["msg"]}
+        {"field": ".".join(str(part) for part in err["loc"]), "message": spanish_message(err)}
         for err in exc.errors()
     ]
     return error_response(400, "VALIDATION_ERROR", "Datos no válidos", details)
