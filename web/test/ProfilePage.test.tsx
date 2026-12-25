@@ -131,4 +131,15 @@ describe("Mi perfil", () => {
     const describedBy = input.getAttribute("aria-describedby") ?? "";
     expect(document.getElementById(describedBy)?.textContent).toBe("Escribe el nombre de la habilidad");
   });
+
+  it("cambiar el perfil marca como caducados el encaje de cada oferta y las estadísticas", async () => {
+    skillsServer();
+    const { client } = renderPage(<ProfilePage />);
+    client.setQueryData(["offer", "o1"], {});
+    client.setQueryData(["stats"], {});
+    await userEvent.type(await screen.findByLabelText("Habilidad"), "Python");
+    await userEvent.click(screen.getByRole("button", { name: "Añadir" }));
+    await waitFor(() => { expect(client.getQueryState(["offer", "o1"])?.isInvalidated).toBe(true); });
+    expect(client.getQueryState(["stats"])?.isInvalidated).toBe(true);
+  });
 });

@@ -20,6 +20,8 @@ class RemindersClient(Protocol):
 
     def delete_reminders(self, application_id: str) -> None: ...
 
+    def delete_reminder(self, application_id: str, type: ReminderType) -> None: ...
+
 
 class HttpRemindersClient:
     def __init__(
@@ -44,6 +46,9 @@ class HttpRemindersClient:
 
     def delete_reminders(self, application_id: str) -> None:
         self._send("DELETE", f"/internal/applications/{application_id}/reminders", None)
+
+    def delete_reminder(self, application_id: str, type: ReminderType) -> None:
+        self._send("DELETE", f"/internal/applications/{application_id}/reminders/{type}", None)
 
     def close(self) -> None:
         self._client.close()

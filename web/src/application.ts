@@ -30,14 +30,13 @@ const ACTIONS: Record<Status, Action[]> = {
 
 export const nextActions = (status: Status): Action[] => ACTIONS[status];
 
-const pad = (n: number) => String(Math.abs(n)).padStart(2, "0");
-
-/** "2027-01-14T10:00" (hora local de <input type="datetime-local">) → "2027-01-14T10:00:00+01:00". */
+/**
+ * "2027-01-14T10:00" (hora local de <input type="datetime-local">) → "2027-01-14T09:00:00.000Z".
+ * Lo convierte el propio navegador, también en el cambio de horario (una hora que no existe,
+ * como las 02:30 del último domingo de marzo, se interpreta igual que la mostraría él).
+ */
 export function localToIso(value: string): string {
-  const date = new Date(value);
-  const offset = -date.getTimezoneOffset(); // minutos al este de UTC
-  const sign = offset >= 0 ? "+" : "-";
-  return `${value.slice(0, 16)}:00${sign}${pad(Math.trunc(offset / 60))}:${pad(offset % 60)}`;
+  return new Date(value).toISOString();
 }
 
 // Mismos pesos que offers-service/app/core/fit.py: obligatorio 2 puntos, deseable 1; a medias, la mitad.

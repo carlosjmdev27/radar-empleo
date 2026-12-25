@@ -80,6 +80,26 @@ describe("SqliteReminderRepository", () => {
     expect(r.listPending()).toHaveLength(1);
   });
 
+  it("upsert with the same due_at keeps done and updates the title", () => {
+    const r = repo();
+    const first = r.upsert({ applicationId: APP_A, type: "follow_up", title: "Viejo", dueAt: "2027-01-01T10:00:00+01:00" });
+    r.setDone(first.id, true);
+    // Mismo instante escrito en otra zona: cuenta como la misma fecha.
+    const second = r.upsert({ applicationId: APP_A, type: "follow_up", title: "Nuevo", dueAt: "2027-01-01T09:00:00Z" });
+    expect(second).toEqual({ ...first, title: "Nuevo", done: true });
+    expect(r.listPending()).toHaveLength(0);
+  });
+
+  it("deleteOne removes only that type of that application", () => {
+    const r = repo();
+    r.upsert({ applicationId: APP_A, type: "follow_up", title: "a", dueAt: "2027-01-01T09:00:00.000Z" });
+    r.upsert({ applicationId: APP_A, type: "interview", title: "b", dueAt: "2027-01-01T09:00:00.000Z" });
+    r.upsert({ applicationId: APP_B, type: "follow_up", title: "c", dueAt: "2027-01-01T09:00:00.000Z" });
+    expect(r.deleteOne(APP_A, "follow_up")).toBe(1);
+    expect(r.deleteOne(APP_A, "follow_up")).toBe(0);
+    expect(r.listPending().map((x) => x.title)).toEqual(["b", "c"]);
+  });
+
   it("listPending excludes done and orders by due_at", () => {
     const r = repo();
     const late = r.upsert({ applicationId: APP_A, type: "follow_up", title: "Tarde", dueAt: "2027-03-01T09:00:00.000Z" });

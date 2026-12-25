@@ -58,6 +58,7 @@ function DeleteButton({ offerId }: { offerId: string }) {
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: ["offers"] }),
         queryClient.invalidateQueries({ queryKey: ["reminders"] }),
+        queryClient.invalidateQueries({ queryKey: ["stats"] }),
       ]);
     },
   });

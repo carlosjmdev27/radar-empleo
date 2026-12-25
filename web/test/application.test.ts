@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Status } from "../src/api/types";
 import { fitPoints, localToIso, nextActions } from "../src/application";
 
@@ -22,10 +22,23 @@ describe("nextActions (misma tabla que app/core/applications.py)", () => {
 });
 
 describe("localToIso", () => {
-  it("añade el desfase local y representa el mismo instante", () => {
-    const iso = localToIso("2027-01-14T10:00");
-    expect(iso).toMatch(/^2027-01-14T10:00:00[+-]\d{2}:\d{2}$/);
-    expect(new Date(iso).getTime()).toBe(new Date(2027, 0, 14, 10, 0).getTime());
+  const originalTz = process.env.TZ;
+  afterEach(() => {
+    // Asignar undefined dejaría el texto "undefined": si no estaba, se borra.
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  });
+
+  it("pasa la hora local a UTC y representa el mismo instante", () => {
+    process.env.TZ = "Europe/Madrid";
+    expect(localToIso("2027-01-14T10:00")).toBe("2027-01-14T09:00:00.000Z");
+  });
+
+  it("una hora que no existe por el cambio de horario coincide con la que interpreta el navegador", () => {
+    process.env.TZ = "Europe/Madrid";
+    // El 28-3-2027 a las 02:00 se pasa a las 03:00: las 02:30 no existen.
+    const iso = localToIso("2027-03-28T02:30");
+    expect(new Date(iso).getTime()).toBe(new Date("2027-03-28T02:30").getTime());
   });
 });
 

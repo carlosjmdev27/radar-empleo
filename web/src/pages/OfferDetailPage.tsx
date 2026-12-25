@@ -22,12 +22,13 @@ export function OfferDetailPage() {
   const { id = "" } = useParams();
   const queryClient = useQueryClient();
   const offer = useQuery({ queryKey: ["offer", id], queryFn: () => api.getOffer(id) });
-  // Cualquier cambio puede mover el encaje, el estado de la lista y los recordatorios.
+  // Cualquier cambio puede mover el encaje, el estado de la lista, los recordatorios y las estadísticas.
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["offer", id] }),
       queryClient.invalidateQueries({ queryKey: ["offers"] }),
       queryClient.invalidateQueries({ queryKey: ["reminders"] }),
+      queryClient.invalidateQueries({ queryKey: ["stats"] }),
     ]);
 
   return (
