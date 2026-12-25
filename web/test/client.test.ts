@@ -62,6 +62,15 @@ describe("request", () => {
     expect(error.message).toMatch(/Algo ha fallado/);
   });
 
+  it("un error de validación muestra el detalle concreto, no solo 'Datos no válidos'", async () => {
+    stubFetch(400, {
+      success: false,
+      error: { code: "VALIDATION_ERROR", message: "Datos no válidos", details: [{ field: "body.name", message: "No puede estar vacío" }] },
+    });
+    const error = await catchError(request("/api/skills"));
+    expect(error.message).toBe("Datos no válidos: No puede estar vacío");
+  });
+
   it("devuelve undefined con 204", async () => {
     stubFetch(204);
     await expect(request("/api/offers/x", { method: "DELETE" })).resolves.toBeUndefined();
