@@ -3,8 +3,11 @@ import threading
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.api.routes import reminder_sync as reminder_sync_routes
+from app.clients.reminders import RemindersUnavailable
 from app.config import Settings
 from app.main import create_app
 from tests.conftest import FakeRemindersClient
@@ -107,14 +110,42 @@ def test_retry_endpoint_syncs_pending_without_duplicates(
 
 
 def test_retry_uses_original_change_time(
-    client: TestClient, fake_reminders: FakeRemindersClient
+    client: TestClient, fake_reminders: FakeRemindersClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     offer_id = _offer(client)
     fake_reminders.fail = True
     changed_at = _change(client, offer_id, "sent")["history"][-1]["changed_at"]
     fake_reminders.fail = False
+    # El reintento ocurre "tres horas después": si usara la hora actual, el test lo notaría
+    # (sin esto, en Windows el reloj puede dar la misma hora en las dos llamadas).
+    later = datetime.fromisoformat(changed_at) + timedelta(hours=3)
+    monkeypatch.setattr(reminder_sync_routes, "utc_now", lambda: later)
     client.post("/api/reminder-sync")
     assert fake_reminders.calls[1][4] == _plus_days(changed_at, 7)
+
+
+class PutFailsClient(FakeRemindersClient):
+    """Borra bien pero falla al poner: el fallo parcial más delicado."""
+
+    def put_reminder(self, *args: Any) -> None:
+        self.attempts += 1
+        raise RemindersUnavailable("simulado")
+
+
+def test_partial_failure_delete_ok_put_fails_stays_pending_and_recovers(
+    settings: Settings,
+) -> None:
+    broken = PutFailsClient()
+    with TestClient(create_app(settings, reminders=broken)) as client:
+        offer_id = _offer(client)
+        assert _change(client, offer_id, "sent")["reminder_sync"] == "pending"
+    assert broken.calls == [("delete", broken.calls[0][1])]
+    healthy = FakeRemindersClient()
+    with TestClient(create_app(settings, reminders=healthy)) as client:
+        client.post("/api/reminder-sync")
+        detail = client.get(f"/api/offers/{offer_id}").json()["data"]
+    assert detail["application"]["reminder_sync"] == "synced"
+    assert [c[0] for c in healthy.calls].count("put") == 1
 
 
 def test_retry_stops_at_first_failure(

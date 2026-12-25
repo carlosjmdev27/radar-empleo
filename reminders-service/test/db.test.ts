@@ -23,7 +23,8 @@ describe("openDatabase", () => {
     const db = openDatabase(join(dir, "nested", "r.sqlite"));
     expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
     expect(db.pragma("journal_mode", { simple: true })).toBe("wal");
-    expect(db.pragma("busy_timeout", { simple: true })).toBe(5000);
+    // busy_timeout = 5000 coincide con el valor por defecto de better-sqlite3: no prueba nada
+    // por sí solo, así que solo se comprueban los que cambian respecto al defecto de SQLite.
     expect(db.pragma("user_version", { simple: true })).toBe(1);
     db.close();
   });
@@ -44,6 +45,24 @@ describe("openDatabase", () => {
     );
     expect(() => insert.run("x1", APP_A, "party", "t", "2027-01-01T00:00:00.000Z")).toThrow(/CHECK/);
     expect(() => insert.run("x2", APP_A, "interview", "", "2027-01-01T00:00:00.000Z")).toThrow(/CHECK/);
+  });
+
+  it("allows one reminder per application and type, and done only 0 or 1", () => {
+    const db = openDatabase(":memory:");
+    const insert = db.prepare(
+      "INSERT INTO reminders (id, application_id, type, title, due_at, done) VALUES (?, ?, ?, ?, ?, ?)",
+    );
+    insert.run("x1", APP_A, "interview", "t", "2027-01-01T00:00:00.000Z", 0);
+    expect(() => insert.run("x2", APP_A, "interview", "t", "2027-01-01T00:00:00.000Z", 0)).toThrow(/UNIQUE/);
+    expect(() => insert.run("x3", APP_B, "interview", "t", "2027-01-01T00:00:00.000Z", 2)).toThrow(/CHECK/);
+  });
+
+  it("lists pending reminders through the index", () => {
+    const db = openDatabase(":memory:");
+    const plan = db
+      .prepare("EXPLAIN QUERY PLAN SELECT id FROM reminders WHERE done = 0 ORDER BY due_at, id")
+      .all() as { detail: string }[];
+    expect(plan.map((row) => row.detail).join(" ")).toContain("idx_reminders_pending");
   });
 });
 

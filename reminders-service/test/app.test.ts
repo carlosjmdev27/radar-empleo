@@ -22,6 +22,28 @@ describe("app skeleton", () => {
     expect(r.body).toEqual({ success: true, data: { status: "ok" } });
   });
 
+  it("an unexpected error is a 500 without trace or internal message", async () => {
+    const db = openDatabase(":memory:");
+    const server = createApp({ db, config: testConfig() });
+    db.close(); // cualquier consulta fallará con un error de better-sqlite3
+    const r = await request(server).get("/api/reminders");
+    expect(r.status).toBe(500);
+    expect(r.body).toEqual({ success: false, error: { code: "INTERNAL_ERROR", message: expect.any(String) as string } });
+    expect(r.text).not.toMatch(/database|better-sqlite3|\.ts:|at /i);
+  });
+
+  it.each(["127.0.0.1:8001", "localhost", "[::1]:8001", "reminders-service:8001"])("accepts local host %s", async (host) => {
+    const r = await request(app()).get("/api/health").set("Host", host);
+    expect(r.status).toBe(200);
+  });
+
+  it.each(["evil.example.com", "10.0.0.5:8001"])("rejects non-local host %s (DNS rebinding)", async (host) => {
+    const r = await request(app()).get("/api/health").set("Host", host);
+    expect(r.status).toBe(400);
+    expect((r.body as ErrorBody).error.code).toBe("INVALID_HOST");
+    expect(r.headers["x-content-type-options"]).toBe("nosniff");
+  });
+
   it("unknown route uses envelope", async () => {
     const r = await request(app()).get("/api/nope");
     expect(r.status).toBe(404);

@@ -63,6 +63,8 @@ describe("PUT /internal/applications/:applicationId/reminders/:type", () => {
     ["an empty title", { ...valid, title: "   " }],
     ["a title over 200 chars", { ...valid, title: "x".repeat(201) }],
     ["an extra field", { ...valid, done: true }],
+    // En UTC pasaría al año 10000: toISOString() daría "+010000-..." y rompería el orden.
+    ["a date past year 9999 in UTC", { ...valid, due_at: "9999-12-31T23:00:00-05:00" }],
   ])("rejects %s with 400", async (_name, payload) => {
     const r = await put("interview", payload);
     expect(r.status).toBe(400);
