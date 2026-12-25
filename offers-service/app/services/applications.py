@@ -39,10 +39,11 @@ class ApplicationService:
     def change(
         self, offer_id: str, status: Status, interview_at: datetime | None
     ) -> ApplicationView:
-        now = self.now()
         # Leer, validar y escribir dentro de la misma transacción: nadie cambia el estado
-        # entre la comprobación de la transición y la escritura.
+        # entre la comprobación de la transición y la escritura. La hora se toma ya dentro,
+        # para que el orden del historial siga el orden real de los cambios.
         with transaction(self.conn):
+            now = self.now()
             current = self.applications.get_by_offer(offer_id)
             if self.offers.get(offer_id) is None or current is None:
                 raise offer_not_found()

@@ -70,11 +70,20 @@ def _statements(script: str) -> list[str]:
 
 
 def migrate(conn: sqlite3.Connection) -> None:
-    current = conn.execute("PRAGMA user_version").fetchone()[0]
-    for version, script in enumerate(MIGRATIONS[current:], start=current + 1):
-        # executescript() haría COMMIT por su cuenta; sentencia a sentencia queda todo
-        # dentro de la misma transacción, versión incluida.
-        with transaction(conn):
-            for statement in _statements(script):
-                conn.execute(statement)
-            conn.execute(f"PRAGMA user_version = {int(version)}")
+    while _apply_next(conn):
+        pass
+
+
+def _apply_next(conn: sqlite3.Connection) -> bool:
+    """Aplica la siguiente migración pendiente; False si no queda ninguna."""
+    # La versión se lee dentro de la transacción: si arrancan dos procesos a la vez, el
+    # segundo espera y ve la versión ya subida, en vez de aplicar dos veces la misma.
+    # executescript() haría COMMIT por su cuenta: se ejecuta sentencia a sentencia.
+    with transaction(conn):
+        current = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        if current >= len(MIGRATIONS):
+            return False
+        for statement in _statements(MIGRATIONS[current]):
+            conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {current + 1}")
+    return True
