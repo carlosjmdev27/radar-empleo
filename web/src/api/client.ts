@@ -32,7 +32,7 @@ const GENERIC_HTTP_CODES = new Set(["HTTP_ERROR", "NOT_FOUND", "METHOD_NOT_ALLOW
 interface Envelope {
   success?: boolean;
   data?: unknown;
-  error?: { code?: unknown; message?: unknown };
+  error?: { code?: unknown; message?: unknown; details?: unknown };
 }
 
 async function readEnvelope(response: Response): Promise<Envelope | null> {
@@ -42,6 +42,15 @@ async function readEnvelope(response: Response): Promise<Envelope | null> {
   } catch {
     return null;
   }
+}
+
+/** "Datos no válidos" no dice qué corregir: se añade el primer detalle ("No puede estar vacío"). */
+function withDetail(message: string, details: unknown): string {
+  const first: unknown = Array.isArray(details) ? details[0] : undefined;
+  if (typeof first === "object" && first !== null && "message" in first && typeof first.message === "string") {
+    return `${message}: ${first.message}`;
+  }
+  return message;
 }
 
 /** Llama a la API en el mismo origen y devuelve `data`; cualquier fallo es un ApiError en español. */
@@ -60,10 +69,11 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   const body = await readEnvelope(response);
   if (response.ok && body?.success === true) return body.data as T;
 
-  const { code, message } = body?.error ?? {};
+  const { code, message, details } = body?.error ?? {};
   if (typeof code === "string" && typeof message === "string") {
     // Los errores HTTP genéricos del framework llegan en inglés ("Not Found"): no se muestran.
-    throw new ApiError(code, GENERIC_HTTP_CODES.has(code) ? UNKNOWN_ERROR_TEXT : message, response.status);
+    const text = GENERIC_HTTP_CODES.has(code) ? UNKNOWN_ERROR_TEXT : withDetail(message, details);
+    throw new ApiError(code, text, response.status);
   }
   // Sin respuesta de la API (proxy sin servicio detrás, HTML de error…).
   throw new ApiError("NETWORK_ERROR", NETWORK_ERROR_TEXT, response.status);
